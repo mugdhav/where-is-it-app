@@ -9,6 +9,8 @@ import com.example.telemetry.OperationFlow
 import com.example.telemetry.OperationLogger
 import com.example.telemetry.OperationStage
 import com.example.telemetry.OperationStatus
+import com.example.ui.tutorial.TutorialDeckContent
+import com.example.ui.tutorial.TutorialLanguage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
@@ -165,5 +167,19 @@ class ExampleUnitTest {
     assertTrue(index.multilingualAliases.contains("चाबी"))
     assertTrue(index.multilingualAliases.contains("किल्ली"))
     assertEquals("en", index.detectedLanguage)
+  }
+
+  @Test
+  fun `tutorial slide deck has complete trilingual slides and voice scripts`() {
+    assertEquals(4, TutorialDeckContent.slides.size)
+    TutorialDeckContent.slides.forEach { slide ->
+      TutorialLanguage.entries.forEach { lang ->
+        assertTrue(slide.stepLabelFor(lang).isNotBlank())
+        assertTrue(slide.titleFor(lang).isNotBlank())
+        assertTrue(slide.bodyFor(lang).isNotBlank())
+        assertTrue(slide.exampleTipFor(lang).isNotBlank())
+        assertTrue(slide.voiceScriptFor(lang).isNotBlank())
+      }
+    }
   }
 }

@@ -16,7 +16,8 @@ enum class OperationFlow(val code: String) {
     ARCHIVE("ARCH"),
     DELETE("DEL"),
     TRANSCRIBE("TRN"),
-    PLAYBACK("PLAY")
+    PLAYBACK("PLAY"),
+    TUTORIAL("TUT")
 }
 
 enum class OperationStage {
@@ -36,6 +37,8 @@ enum class OperationStage {
     ARCHIVE_ITEM,
     DELETE_ITEM,
     VOICE_PLAYBACK,
+    TUTORIAL_VIEW,
+    TUTORIAL_VOICE,
     CLEAR_RESET,
     FLOW_COMPLETE
 }

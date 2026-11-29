@@ -103,4 +103,19 @@
     <string name="tab_archived_items">Archived</string>
     <string name="btn_archive_action">Archive</string>
     <string name="btn_restore_action">Restore</string>
+
+    <!-- Tutorial Slide Deck & Voice Overlay -->
+    <string name="btn_open_tutorial">Guide (मदद)</string>
+    <string name="cd_open_tutorial">Open how it works guide</string>
+    <string name="cd_close_tutorial">Close guide</string>
+    <string name="cd_toggle_tutorial_voice">Toggle tutorial voice</string>
+    <string name="tutorial_voice_speaking">Speaking guide aloud…</string>
+    <string name="tutorial_voice_muted">Voice muted</string>
+    <string name="tutorial_btn_listen_again">Listen Again (सुनें)</string>
+    <string name="tutorial_btn_stop_voice">Pause Voice (रोकें)</string>
+    <string name="tutorial_btn_prev">Back</string>
+    <string name="tutorial_btn_next">Next (अगला)</string>
+    <string name="tutorial_btn_done">Start App (शुरू करें)</string>
+    <string name="tutorial_btn_skip">Skip</string>
+    <string name="tutorial_btn_try_now">Try This Now</string>
 </resources>
