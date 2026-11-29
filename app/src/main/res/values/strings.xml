@@ -1,0 +1,74 @@
+<resources>
+    <string name="app_name">Yaad Rakho</string>
+    <string name="home_subtitle">Apna Samaan Aasani Se Yaad Rakhein</string>
+
+    <!-- Home Buttons -->
+    <string name="btn_save_item_title">Save Item</string>
+    <string name="btn_save_item_hi">समान रखें</string>
+    <string name="btn_find_item_title">Find Item</string>
+    <string name="btn_find_item_hi">समान ढूंढें</string>
+    <string name="btn_all_items_title">All Saved Items</string>
+    <string name="btn_all_items_hi">सब देखें</string>
+
+    <!-- Common Navigation & Permissions -->
+    <string name="btn_back">Back (वापस)</string>
+    <string name="btn_home">Home (मुख्य पृष्ठ)</string>
+    <string name="btn_cancel">Cancel (रद्द करें)</string>
+    <string name="perm_camera_audio_title">Camera &amp; Microphone Needed</string>
+    <string name="perm_camera_audio_desc">Yaad Rakho needs your camera to photograph items and your microphone to save your voice note.</string>
+    <string name="perm_audio_title">Microphone Needed</string>
+    <string name="perm_audio_desc">Yaad Rakho needs your microphone to hear what item you are looking for.</string>
+    <string name="btn_allow_permission">Allow Access (अनुमति दें)</string>
+    <string name="btn_open_settings">Open Settings (सेटिंग्स खोलें)</string>
+
+    <!-- Save Screen -->
+    <string name="save_screen_title">Save Item (समान रखें)</string>
+    <string name="save_camera_hint">Point camera at your item</string>
+    <string name="btn_take_photo">Take Photo (फोटो लें)</string>
+    <string name="recording_active_title">Listening &amp; Recording...</string>
+    <string name="recording_active_hint">Say what the item is and where you kept it (English, हिंदी, मराठी)</string>
+    <string name="btn_done_speaking">Done Speaking (हो गया)</string>
+    <string name="save_review_title">Confirm Details</string>
+    <string name="label_item_name">Item Name (सामान का नाम)</string>
+    <string name="label_item_location">Where You Kept It (कहाँ रखा है)</string>
+    <string name="hint_item_name">e.g., Reading Glasses, House Keys</string>
+    <string name="hint_item_location">e.g., Bedroom drawer, Kitchen shelf</string>
+    <string name="btn_confirm_save">Save Item (सहेजें)</string>
+    <string name="btn_retake_photo">Retake Photo (फिर से लें)</string>
+    <string name="saving_in_progress">Saving photo…</string>
+
+    <!-- Find Screen -->
+    <string name="find_screen_title">Find Item (समान ढूंढें)</string>
+    <string name="find_listening_now">Listening now… Speak clearly</string>
+    <string name="find_listening_sub">आप क्या ढूंढ रहे हैं? • तुम्ही काय शोधत आहात?</string>
+    <string name="find_tap_again_hint">Didn\'t catch that. Tap below to speak again.</string>
+    <string name="btn_tap_speak_again">Tap to Speak Again</string>
+    <string name="find_or_type_label">Or type item name:</string>
+    <string name="find_type_hint">e.g., glasses, keys, medicine…</string>
+    <string name="btn_search_text">Search (खोजें)</string>
+    <string name="find_no_match_title">No matching item found</string>
+    <string name="find_no_match_desc">Try speaking another word or check All Saved Items.</string>
+
+    <!-- Result Screen -->
+    <string name="result_screen_title">Found Item (मिल गया)</string>
+    <string name="result_location_label">Location (जगह)</string>
+    <string name="result_voice_playing">Playing your voice note…</string>
+    <string name="result_voice_ready">Voice note ready</string>
+    <string name="result_no_audio">No voice recording saved for this item</string>
+    <string name="btn_replay_voice">Replay Voice (फिर से सुनें)</string>
+    <string name="btn_stop_voice">Stop Voice (रोकें)</string>
+
+    <!-- All Saved Items Screen -->
+    <string name="all_items_title">All Saved Items (सब देखें)</string>
+    <string name="all_items_empty_title">No items saved yet</string>
+    <string name="all_items_empty_desc">Tap Save Item to take a photo and record where you kept something.</string>
+    <string name="btn_archive_item">Delete</string>
+    <string name="cd_delete_item">Delete %1$s</string>
+    <string name="dialog_delete_title">Delete Saved Item?</string>
+    <string name="dialog_delete_body">Are you sure you want to remove \"%1$s\"?</string>
+    <string name="btn_confirm_delete">Yes, Delete (हटाएं)</string>
+    <string name="tab_active_items">Active</string>
+    <string name="tab_archived_items">Archived</string>
+    <string name="btn_archive_action">Archive</string>
+    <string name="btn_restore_action">Restore</string>
+</resources>

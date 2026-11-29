@@ -1,0 +1,6 @@
+{
+  "name": "Yaad Rakho",
+  "description": "Senior-citizen-friendly visual and voice memory assistant to save and find everyday items using photos and multilingual speech.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

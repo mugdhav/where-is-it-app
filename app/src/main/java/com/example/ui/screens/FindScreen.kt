@@ -1,0 +1,443 @@
+package com.example.ui.screens
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.example.R
+import com.example.data.local.SavedItemEntity
+import com.example.media.MultilingualSpeechHelper
+import com.example.media.SpeechLanguage
+import com.example.ui.components.YaadRakhoButton
+import com.example.ui.components.YaadRakhoOutlinedButton
+import com.example.ui.components.YaadRakhoScreenHeader
+import com.example.ui.theme.CrispBorder
+import com.example.ui.theme.DarkCharcoal
+import com.example.ui.theme.DarkSlate
+import com.example.ui.theme.DeepBlue
+import com.example.ui.theme.DeepBlueLight
+import com.example.ui.theme.DeepCrimson
+import com.example.ui.theme.WarmCardSurface
+import com.example.ui.theme.WarmOffWhite
+
+@Composable
+fun FindScreen(
+    findBestMatch: (String) -> SavedItemEntity?,
+    onMatchFound: (Long) -> Unit,
+    onSeeAllItems: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+
+    var hasAudioPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var permissionRequestedOnce by remember { mutableStateOf(false) }
+
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        permissionRequestedOnce = true
+        hasAudioPermission = granted
+    }
+
+    var isListening by remember { mutableStateOf(false) }
+    var spokenText by remember { mutableStateOf("") }
+    var typedQuery by remember { mutableStateOf("") }
+    var noMatchFound by remember { mutableStateOf(false) }
+
+    val speechHelper = remember { MultilingualSpeechHelper(context) }
+
+    fun executeQuery(query: String) {
+        val cleaned = query.trim()
+        if (cleaned.isEmpty()) {
+            noMatchFound = false
+            return
+        }
+        val match = findBestMatch(cleaned)
+        if (match != null) {
+            noMatchFound = false
+            onMatchFound(match.id)
+        } else {
+            noMatchFound = true
+        }
+    }
+
+    fun startVoiceSearch() {
+        if (!hasAudioPermission) return
+        noMatchFound = false
+        spokenText = ""
+        isListening = true
+        speechHelper.startListening(
+            primaryLanguage = SpeechLanguage.ENGLISH_IN,
+            onPartialResult = { partial ->
+                spokenText = partial
+            },
+            onFinalResult = { finalQuery ->
+                isListening = false
+                spokenText = finalQuery
+                typedQuery = finalQuery
+                executeQuery(finalQuery)
+            },
+            onErrorOrTimeout = { partialSoFar ->
+                isListening = false
+                if (partialSoFar.isNotEmpty()) {
+                    spokenText = partialSoFar
+                    typedQuery = partialSoFar
+                    executeQuery(partialSoFar)
+                }
+            }
+        )
+    }
+
+    LaunchedEffect(hasAudioPermission) {
+        if (hasAudioPermission) {
+            startVoiceSearch()
+        } else {
+            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            speechHelper.stopListening()
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(WarmOffWhite)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 640.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            YaadRakhoScreenHeader(
+                title = stringResource(R.string.find_screen_title),
+                onBack = {
+                    speechHelper.stopListening()
+                    onBack()
+                },
+                backTestTag = "find_back_button"
+            )
+
+            if (!hasAudioPermission) {
+                PermissionPromptCard(
+                    title = stringResource(R.string.perm_audio_title),
+                    description = stringResource(R.string.perm_audio_desc),
+                    showSettingsButton = permissionRequestedOnce,
+                    onAllowClick = {
+                        audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    },
+                    onOpenSettingsClick = {
+                        val intent = Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", context.packageName, null)
+                        )
+                        context.startActivity(intent)
+                    }
+                )
+            } else {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = DeepBlueLight),
+                    border = BorderStroke(2.5.dp, DeepBlue)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        ListeningPulseAnimation(isActive = isListening)
+
+                        Text(
+                            text = if (isListening) {
+                                stringResource(R.string.find_listening_now)
+                            } else {
+                                stringResource(R.string.find_tap_again_hint)
+                            },
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = DeepBlue,
+                            textAlign = TextAlign.Center
+                        )
+
+                        Text(
+                            text = stringResource(R.string.find_listening_sub),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = DarkCharcoal,
+                            textAlign = TextAlign.Center
+                        )
+
+                        if (spokenText.isNotBlank()) {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = WarmCardSurface),
+                                border = BorderStroke(1.5.dp, CrispBorder)
+                            ) {
+                                Text(
+                                    text = "\"$spokenText\"",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = DarkCharcoal,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                YaadRakhoButton(
+                    text = stringResource(R.string.btn_tap_speak_again),
+                    icon = Icons.Filled.Mic,
+                    containerColor = DeepBlue,
+                    minHeightDp = 84,
+                    testTag = "tap_speak_again_button",
+                    onClick = { startVoiceSearch() }
+                )
+            }
+
+            if (noMatchFound) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = WarmCardSurface),
+                    border = BorderStroke(2.5.dp, DeepCrimson)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.find_no_match_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = DeepCrimson
+                        )
+                        Text(
+                            text = stringResource(R.string.find_no_match_desc),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = DarkCharcoal
+                        )
+                        YaadRakhoOutlinedButton(
+                            text = stringResource(R.string.btn_all_items_title),
+                            icon = Icons.Filled.PhotoLibrary,
+                            onClick = {
+                                speechHelper.stopListening()
+                                onSeeAllItems()
+                            },
+                            testTag = "find_see_all_button"
+                        )
+                    }
+                }
+            }
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = WarmCardSurface),
+                border = BorderStroke(2.dp, CrispBorder)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.find_or_type_label),
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                        color = DarkCharcoal
+                    )
+                    OutlinedTextField(
+                        value = typedQuery,
+                        onValueChange = {
+                            typedQuery = it
+                            noMatchFound = false
+                        },
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.find_type_hint),
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                        },
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = 22.sp,
+                            color = DarkCharcoal
+                        ),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                speechHelper.stopListening()
+                                isListening = false
+                                executeQuery(typedQuery)
+                            }
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("find_text_input"),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = WarmOffWhite,
+                            unfocusedContainerColor = WarmOffWhite,
+                            focusedBorderColor = DeepBlue,
+                            unfocusedBorderColor = CrispBorder
+                        )
+                    )
+                    YaadRakhoButton(
+                        text = stringResource(R.string.btn_search_text),
+                        icon = Icons.Filled.Search,
+                        containerColor = DarkSlate,
+                        enabled = typedQuery.isNotBlank(),
+                        testTag = "text_search_button",
+                        onClick = {
+                            speechHelper.stopListening()
+                            isListening = false
+                            executeQuery(typedQuery)
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ListeningPulseAnimation(
+    isActive: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "listeningRings")
+    val phase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "ringPhase"
+    )
+
+    Box(
+        modifier = modifier.size(160.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val maxRadius = size.minDimension / 2f
+            if (isActive) {
+                val r1 = maxRadius * (0.45f + 0.55f * phase)
+                val alpha1 = (1f - phase) * 0.45f
+                drawCircle(
+                    color = DeepBlue.copy(alpha = alpha1),
+                    radius = r1
+                )
+
+                val phase2 = (phase + 0.5f) % 1f
+                val r2 = maxRadius * (0.45f + 0.55f * phase2)
+                val alpha2 = (1f - phase2) * 0.45f
+                drawCircle(
+                    color = DeepBlue.copy(alpha = alpha2),
+                    radius = r2
+                )
+            } else {
+                drawCircle(
+                    color = Color(0xFFBBDEFB),
+                    radius = maxRadius * 0.68f
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .size(92.dp)
+                .clip(CircleShape)
+                .background(DeepBlue),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Mic,
+                contentDescription = stringResource(R.string.find_listening_now),
+                tint = WarmOffWhite,
+                modifier = Modifier.size(48.dp)
+            )
+        }
+    }
+}
