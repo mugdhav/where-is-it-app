@@ -9,14 +9,21 @@ class VoicePlayerManager {
     private var player: MediaPlayer? = null
 
     fun play(
-        audioPath: String,
+        audioPath: String?,
+        audioUrl: String? = null,
         onStarted: () -> Unit,
         onCompleted: () -> Unit,
         onError: () -> Unit
     ) {
         stop()
-        val file = File(audioPath)
-        if (!file.exists() || file.length() == 0L) {
+        val localFile = audioPath?.takeIf { it.isNotBlank() }?.let(::File)
+        val dataSource = when {
+            localFile != null && localFile.exists() && localFile.length() > 0L -> localFile.absolutePath
+            !audioUrl.isNullOrBlank() -> audioUrl
+            else -> null
+        }
+
+        if (dataSource == null) {
             onError()
             return
         }
@@ -29,7 +36,7 @@ class VoicePlayerManager {
                         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                         .build()
                 )
-                setDataSource(file.absolutePath)
+                setDataSource(dataSource)
                 setOnPreparedListener { mp ->
                     mp.start()
                     onStarted()

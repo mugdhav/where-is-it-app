@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -24,6 +25,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
@@ -40,13 +44,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -54,11 +61,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -79,22 +88,31 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.cloud.CloudSavedItem
+import com.example.media.MultimodalItemIndex
 import com.example.media.MultilingualSpeechHelper
 import com.example.media.PhotoStorageHelper
 import com.example.media.SpeechLanguage
 import com.example.media.VoicePlayerManager
 import com.example.media.VoiceRecorderManager
+import com.example.telemetry.OperationStage
+import com.example.telemetry.OperationStatus
+import com.example.ui.IndexingUiState
+import com.example.ui.MutationErrorInfo
 import com.example.ui.components.YaadRakhoButton
 import com.example.ui.components.YaadRakhoOutlinedButton
 import com.example.ui.components.YaadRakhoScreenHeader
 import com.example.ui.theme.CrispBorder
 import com.example.ui.theme.DarkCharcoal
 import com.example.ui.theme.DeepBlue
+import com.example.ui.theme.DeepBlueLight
 import com.example.ui.theme.DeepCrimson
 import com.example.ui.theme.DeepCrimsonLight
 import com.example.ui.theme.DeepGreen
+import com.example.ui.theme.DeepGreenLight
 import com.example.ui.theme.WarmCardSurface
 import com.example.ui.theme.WarmOffWhite
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -104,9 +122,25 @@ private enum class SaveStep {
     REVIEW_DETAILS
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SaveScreen(
-    onSaveConfirmed: (title: String, location: String, transcript: String, photoPath: String, audioPath: String?) -> Unit,
+    indexingState: IndexingUiState,
+    isSaving: Boolean,
+    saveError: MutationErrorInfo?,
+    onAnalyzeCapturedItem: (photoFile: File, liveSpeech: String, audioFile: File?) -> Unit,
+    onResetIndexing: () -> Unit,
+    onClearCapture: (photoPath: String?, audioPath: String?, reason: String) -> Unit,
+    onLogStage: (stage: OperationStage, status: OperationStatus, durationMs: Long, errorMsg: String?, detail: String) -> Unit,
+    onSaveConfirmed: (
+        title: String,
+        location: String,
+        transcript: String,
+        photoPath: String,
+        audioPath: String?,
+        indexedData: MultimodalItemIndex?,
+        existingDuplicate: CloudSavedItem?
+    ) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -131,6 +165,7 @@ fun SaveScreen(
     }
 
     LaunchedEffect(Unit) {
+        onResetIndexing()
         if (!hasPermissions) {
             permissionLauncher.launch(
                 arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
@@ -146,17 +181,95 @@ fun SaveScreen(
     var itemTitle by remember { mutableStateOf("") }
     var itemLocation by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var recordingFailedToStart by remember { mutableStateOf(false) }
+    var recordingElapsedSeconds by remember { mutableIntStateOf(0) }
+    var indexingElapsedSeconds by remember { mutableIntStateOf(0) }
     var isPlayingPreview by remember { mutableStateOf(false) }
 
     val recorderManager = remember { VoiceRecorderManager(context) }
     val speechHelper = remember { MultilingualSpeechHelper(context) }
     val playerManager = remember { VoicePlayerManager() }
 
+    val isBusyAnalyzing = indexingState is IndexingUiState.TranscribingAudio ||
+        indexingState is IndexingUiState.IndexingWithGemini
+
+    fun clearAllAndReturnToCamera(reason: String) {
+        speechHelper.stopListening()
+        recorderManager.cancelRecording()
+        playerManager.stop()
+        isPlayingPreview = false
+        onClearCapture(capturedPhotoPath, recordedAudioPath, reason)
+        capturedPhotoPath = null
+        recordedAudioPath = null
+        liveTranscript = ""
+        itemTitle = ""
+        itemLocation = ""
+        errorMessage = null
+        recordingFailedToStart = false
+        recordingElapsedSeconds = 0
+        indexingElapsedSeconds = 0
+        currentStep = SaveStep.CAMERA_PREVIEW
+    }
+
+    BackHandler(enabled = currentStep != SaveStep.CAMERA_PREVIEW) {
+        clearAllAndReturnToCamera("back_handler")
+    }
+
+    LaunchedEffect(currentStep) {
+        if (currentStep == SaveStep.RECORDING_VOICE) {
+            recordingElapsedSeconds = 0
+            while (currentStep == SaveStep.RECORDING_VOICE) {
+                delay(1000L)
+                recordingElapsedSeconds += 1
+            }
+        } else {
+            recordingElapsedSeconds = 0
+        }
+    }
+
+    LaunchedEffect(isBusyAnalyzing) {
+        if (isBusyAnalyzing) {
+            indexingElapsedSeconds = 0
+            while (isBusyAnalyzing) {
+                delay(1000L)
+                indexingElapsedSeconds += 1
+            }
+        } else {
+            indexingElapsedSeconds = 0
+        }
+    }
+
+    LaunchedEffect(indexingState) {
+        when (indexingState) {
+            is IndexingUiState.Ready -> {
+                if (indexingState.transcript.isNotBlank()) {
+                    liveTranscript = indexingState.transcript
+                }
+                if (indexingState.index.displayName.isNotBlank()) {
+                    itemTitle = indexingState.index.displayName
+                }
+                if (indexingState.index.locationSummary.isNotBlank()) {
+                    itemLocation = indexingState.index.locationSummary
+                }
+            }
+            is IndexingUiState.Error -> {
+                if (indexingState.transcript.isNotBlank() && liveTranscript.isBlank()) {
+                    liveTranscript = indexingState.transcript
+                    val parsed = MultilingualSpeechHelper.parseSpokenItem(indexingState.transcript)
+                    if (itemTitle.isBlank() && parsed.title.isNotEmpty()) itemTitle = parsed.title
+                    if (itemLocation.isBlank() && parsed.location.isNotEmpty()) itemLocation = parsed.location
+                }
+            }
+            else -> Unit
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             speechHelper.stopListening()
             recorderManager.release()
             playerManager.release()
+            onResetIndexing()
         }
     }
 
@@ -164,20 +277,51 @@ fun SaveScreen(
         speechHelper.stopListening()
         val audioFile = recorderManager.stopRecording()
         recordedAudioPath = audioFile?.absolutePath
+        onLogStage(
+            OperationStage.AUDIO_RECORD,
+            if (audioFile != null) OperationStatus.SUCCESS else OperationStatus.FALLBACK,
+            recordingElapsedSeconds * 1000L,
+            null,
+            "bytes=${audioFile?.length() ?: 0L}"
+        )
         val resolvedTranscript = finalText.trim().ifEmpty { liveTranscript.trim() }
         liveTranscript = resolvedTranscript
         val parsed = MultilingualSpeechHelper.parseSpokenItem(resolvedTranscript)
         if (parsed.title.isNotEmpty()) itemTitle = parsed.title
         if (parsed.location.isNotEmpty()) itemLocation = parsed.location
         currentStep = SaveStep.REVIEW_DETAILS
+        val photoFile = capturedPhotoPath?.let(::File)
+        if (photoFile != null && photoFile.exists()) {
+            onAnalyzeCapturedItem(photoFile, resolvedTranscript, audioFile)
+        }
     }
 
     fun startVoiceAndSpeechCapture() {
         liveTranscript = ""
         errorMessage = null
-        recorderManager.startRecording()
+        onResetIndexing()
+        val started = recorderManager.startRecording()
+        recordingFailedToStart = !started
+        if (!started) {
+            onLogStage(
+                OperationStage.AUDIO_RECORD,
+                OperationStatus.ERROR,
+                0L,
+                "MediaRecorder failed to start",
+                "audio_init_failed"
+            )
+        } else {
+            onLogStage(
+                OperationStage.AUDIO_RECORD,
+                OperationStatus.STARTED,
+                0L,
+                null,
+                "mic_recording_started"
+            )
+        }
         speechHelper.startListening(
             primaryLanguage = SpeechLanguage.ENGLISH_IN,
+            ignoreEmptyHardwareError = started,
             onPartialResult = { partial ->
                 liveTranscript = partial
             },
@@ -188,7 +332,9 @@ fun SaveScreen(
             },
             onErrorOrTimeout = { partialSoFar ->
                 if (currentStep == SaveStep.RECORDING_VOICE) {
-                    finishVoiceCapture(partialSoFar)
+                    if (partialSoFar.isNotBlank() || !started) {
+                        finishVoiceCapture(partialSoFar)
+                    }
                 }
             }
         )
@@ -214,6 +360,7 @@ fun SaveScreen(
                     speechHelper.stopListening()
                     recorderManager.cancelRecording()
                     playerManager.stop()
+                    onClearCapture(capturedPhotoPath, recordedAudioPath, "header_back")
                     onBack()
                 },
                 backTestTag = "save_back_button"
@@ -284,6 +431,13 @@ fun SaveScreen(
                                             )
                                         }.onFailure {
                                             errorMessage = it.localizedMessage ?: "Camera unavailable"
+                                            onLogStage(
+                                                OperationStage.CAMERA_CAPTURE,
+                                                OperationStatus.ERROR,
+                                                0L,
+                                                it.localizedMessage,
+                                                "camera_bind_failed"
+                                            )
                                         }
                                     }, ContextCompat.getMainExecutor(context))
                                 }
@@ -316,11 +470,31 @@ fun SaveScreen(
                         }
 
                         if (!errorMessage.isNullOrBlank()) {
-                            Text(
-                                text = errorMessage.orEmpty(),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = DeepCrimson
-                            )
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = DeepCrimsonLight),
+                                border = BorderStroke(2.dp, DeepCrimson)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Text(
+                                        text = errorMessage.orEmpty(),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = DeepCrimson
+                                    )
+                                    YaadRakhoOutlinedButton(
+                                        text = stringResource(R.string.btn_clear_try_again),
+                                        icon = Icons.Filled.Clear,
+                                        onClick = { clearAllAndReturnToCamera("camera_error_clear") },
+                                        testTag = "clear_camera_error_button"
+                                    )
+                                }
+                            }
                         }
 
                         YaadRakhoButton(
@@ -332,6 +506,7 @@ fun SaveScreen(
                             testTag = "take_photo_button",
                             onClick = {
                                 val capture = imageCapture ?: return@YaadRakhoButton
+                                val captureStart = System.currentTimeMillis()
                                 isProcessingPhoto = true
                                 errorMessage = null
                                 val tempFile = PhotoStorageHelper.createTempCaptureFile(context)
@@ -342,6 +517,7 @@ fun SaveScreen(
                                     object : ImageCapture.OnImageSavedCallback {
                                         override fun onImageSaved(output: ImageCapture.OutputFileResults) {
                                             scope.launch {
+                                                val resizeStart = System.currentTimeMillis()
                                                 runCatching {
                                                     PhotoStorageHelper.saveResizedJpeg(
                                                         context = context,
@@ -350,20 +526,41 @@ fun SaveScreen(
                                                         quality = 75
                                                     )
                                                 }.onSuccess { resizedFile ->
+                                                    onLogStage(
+                                                        OperationStage.PHOTO_RESIZE,
+                                                        OperationStatus.SUCCESS,
+                                                        System.currentTimeMillis() - resizeStart,
+                                                        null,
+                                                        "bytes=${resizedFile.length()}"
+                                                    )
                                                     capturedPhotoPath = resizedFile.absolutePath
                                                     isProcessingPhoto = false
                                                     currentStep = SaveStep.RECORDING_VOICE
                                                     startVoiceAndSpeechCapture()
                                                 }.onFailure { err ->
+                                                    onLogStage(
+                                                        OperationStage.PHOTO_RESIZE,
+                                                        OperationStatus.ERROR,
+                                                        System.currentTimeMillis() - resizeStart,
+                                                        err.localizedMessage,
+                                                        "resize_failed"
+                                                    )
                                                     isProcessingPhoto = false
-                                                    errorMessage = err.localizedMessage ?: "Failed to save photo"
+                                                    errorMessage = "Not saved. Clear and try again."
                                                 }
                                             }
                                         }
 
                                         override fun onError(exception: ImageCaptureException) {
+                                            onLogStage(
+                                                OperationStage.CAMERA_CAPTURE,
+                                                OperationStatus.ERROR,
+                                                System.currentTimeMillis() - captureStart,
+                                                exception.localizedMessage,
+                                                "take_picture_failed"
+                                            )
                                             isProcessingPhoto = false
-                                            errorMessage = exception.localizedMessage ?: "Photo capture failed"
+                                            errorMessage = "Not saved. Clear and try again."
                                         }
                                     }
                                 )
@@ -396,7 +593,7 @@ fun SaveScreen(
                                     contentDescription = stringResource(R.string.save_screen_title),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(220.dp)
+                                        .height(200.dp)
                                         .clip(RoundedCornerShape(20.dp))
                                         .border(2.dp, CrispBorder, RoundedCornerShape(20.dp)),
                                     contentScale = ContentScale.Crop
@@ -438,8 +635,23 @@ fun SaveScreen(
                                         color = DeepCrimson
                                     )
 
+                                    if (recordingElapsedSeconds > 0) {
+                                        Text(
+                                            text = stringResource(
+                                                R.string.recording_elapsed_label,
+                                                recordingElapsedSeconds
+                                            ),
+                                            style = MaterialTheme.typography.titleLarge,
+                                            color = DarkCharcoal
+                                        )
+                                    }
+
                                     Text(
-                                        text = stringResource(R.string.recording_active_hint),
+                                        text = when {
+                                            recordingFailedToStart -> stringResource(R.string.recording_mic_unavailable_hint)
+                                            recordingElapsedSeconds >= 8 -> stringResource(R.string.recording_long_hint)
+                                            else -> stringResource(R.string.recording_active_hint)
+                                        },
                                         style = MaterialTheme.typography.bodyLarge,
                                         color = DarkCharcoal
                                     )
@@ -471,9 +683,19 @@ fun SaveScreen(
                             testTag = "done_speaking_button",
                             onClick = { finishVoiceCapture(liveTranscript) }
                         )
+
+                        YaadRakhoOutlinedButton(
+                            text = stringResource(R.string.btn_clear_recording),
+                            icon = Icons.Filled.Clear,
+                            testTag = "clear_recording_button",
+                            onClick = { clearAllAndReturnToCamera("clear_during_recording") }
+                        )
                     }
 
                     SaveStep.REVIEW_DETAILS -> {
+                        val readyState = indexingState as? IndexingUiState.Ready
+                        val duplicate = readyState?.potentialDuplicate
+
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -498,6 +720,309 @@ fun SaveScreen(
                                         .border(2.dp, CrispBorder, RoundedCornerShape(20.dp)),
                                     contentScale = ContentScale.Crop
                                 )
+                            }
+
+                            when (indexingState) {
+                                is IndexingUiState.TranscribingAudio,
+                                is IndexingUiState.IndexingWithGemini -> {
+                                    val loadingMsg = when {
+                                        indexingElapsedSeconds >= 2 -> stringResource(
+                                            R.string.analyzing_elapsed_label,
+                                            indexingElapsedSeconds
+                                        )
+                                        indexingState is IndexingUiState.TranscribingAudio ->
+                                            stringResource(R.string.transcribing_audio_msg)
+                                        else ->
+                                            stringResource(R.string.indexing_multimodal_msg)
+                                    }
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(18.dp),
+                                        colors = CardDefaults.cardColors(containerColor = DeepBlueLight),
+                                        border = BorderStroke(2.dp, DeepBlue)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                            ) {
+                                                CircularProgressIndicator(
+                                                    color = DeepBlue,
+                                                    modifier = Modifier.size(32.dp),
+                                                    strokeWidth = 3.5.dp
+                                                )
+                                                Text(
+                                                    text = loadingMsg,
+                                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                                    color = DeepBlue
+                                                )
+                                            }
+                                            YaadRakhoOutlinedButton(
+                                                text = stringResource(R.string.btn_clear_try_again),
+                                                icon = Icons.Filled.Clear,
+                                                testTag = "clear_long_indexing_button",
+                                                onClick = { clearAllAndReturnToCamera("clear_long_indexing") }
+                                            )
+                                        }
+                                    }
+                                }
+                                is IndexingUiState.Error -> {
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(18.dp),
+                                        colors = CardDefaults.cardColors(containerColor = DeepCrimsonLight),
+                                        border = BorderStroke(2.dp, DeepCrimson)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Text(
+                                                text = indexingState.message,
+                                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                                color = DeepCrimson
+                                            )
+                                            if (indexingState.operationId.isNotBlank()) {
+                                                Text(
+                                                    text = stringResource(R.string.error_ref_id, indexingState.operationId),
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = DarkCharcoal
+                                                )
+                                            }
+                                            capturedPhotoPath?.let { path ->
+                                                val photoFile = File(path)
+                                                if (photoFile.exists()) {
+                                                    YaadRakhoOutlinedButton(
+                                                        text = stringResource(R.string.btn_retry_transcription),
+                                                        icon = Icons.Filled.Refresh,
+                                                        onClick = {
+                                                            onAnalyzeCapturedItem(
+                                                                photoFile,
+                                                                liveTranscript,
+                                                                recordedAudioPath?.let(::File)
+                                                            )
+                                                        },
+                                                        testTag = "retry_indexing_button"
+                                                    )
+                                                }
+                                            }
+                                            YaadRakhoOutlinedButton(
+                                                text = stringResource(R.string.btn_clear_try_again),
+                                                icon = Icons.Filled.Clear,
+                                                testTag = "clear_indexing_error_button",
+                                                onClick = { clearAllAndReturnToCamera("clear_indexing_error") }
+                                            )
+                                        }
+                                    }
+                                }
+                                is IndexingUiState.Ready -> {
+                                    val idx = indexingState.index
+                                    val langLabel = when (idx.detectedLanguage) {
+                                        "en" -> "English"
+                                        "hi" -> "हिंदी"
+                                        "mr" -> "मराठी"
+                                        else -> "EN • हि • म"
+                                    }
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(18.dp),
+                                        colors = CardDefaults.cardColors(containerColor = WarmCardSurface),
+                                        border = BorderStroke(2.dp, DeepGreen)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.label_ai_index_card),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = DeepGreen
+                                            )
+                                            if (indexingState.usedFallback) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    color = DeepBlueLight
+                                                ) {
+                                                    Text(
+                                                        text = indexingState.fallbackNotice
+                                                            ?: stringResource(R.string.fallback_fast_mode_notice),
+                                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                                            fontWeight = FontWeight.SemiBold
+                                                        ),
+                                                        color = DeepBlue,
+                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.label_canonical_lang,
+                                                    idx.canonicalName,
+                                                    langLabel
+                                                ),
+                                                style = MaterialTheme.typography.titleLarge,
+                                                color = DarkCharcoal
+                                            )
+                                            if (idx.visualSignature.isNotBlank()) {
+                                                Text(
+                                                    text = stringResource(R.string.label_visual_clue, idx.visualSignature),
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            if (indexingState.transcript.isNotBlank()) {
+                                                Text(
+                                                    text = "\"${indexingState.transcript}\"",
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    color = DarkCharcoal
+                                                )
+                                            }
+                                            if (idx.multilingualAliases.isNotEmpty()) {
+                                                FlowRow(
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    idx.multilingualAliases.take(6).forEach { alias ->
+                                                        Surface(
+                                                            shape = RoundedCornerShape(12.dp),
+                                                            color = DeepGreenLight
+                                                        ) {
+                                                            Text(
+                                                                text = alias,
+                                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                                    fontWeight = FontWeight.SemiBold
+                                                                ),
+                                                                color = DeepGreen,
+                                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    if (duplicate != null) {
+                                        val existing = duplicate.existingItem
+                                        val existingImageModel: Any = if (File(existing.photoPath).exists()) {
+                                            File(existing.photoPath)
+                                        } else {
+                                            existing.photoUrl ?: File(existing.photoPath)
+                                        }
+                                        Card(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(20.dp),
+                                            colors = CardDefaults.cardColors(containerColor = DeepBlueLight),
+                                            border = BorderStroke(2.5.dp, DeepBlue)
+                                        ) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(16.dp),
+                                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Warning,
+                                                        contentDescription = null,
+                                                        tint = DeepBlue,
+                                                        modifier = Modifier.size(30.dp)
+                                                    )
+                                                    Text(
+                                                        text = stringResource(R.string.duplicate_detected_title),
+                                                        style = MaterialTheme.typography.titleLarge,
+                                                        color = DeepBlue
+                                                    )
+                                                }
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                ) {
+                                                    AsyncImage(
+                                                        model = existingImageModel,
+                                                        contentDescription = existing.title,
+                                                        modifier = Modifier
+                                                            .size(72.dp)
+                                                            .clip(RoundedCornerShape(14.dp))
+                                                            .border(1.5.dp, CrispBorder, RoundedCornerShape(14.dp)),
+                                                        contentScale = ContentScale.Crop
+                                                    )
+                                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                        Text(
+                                                            text = existing.title,
+                                                            style = MaterialTheme.typography.titleLarge,
+                                                            color = DarkCharcoal
+                                                        )
+                                                        Text(
+                                                            text = stringResource(
+                                                                R.string.duplicate_detected_location,
+                                                                existing.locationDescription
+                                                            ),
+                                                            style = MaterialTheme.typography.bodyLarge,
+                                                            color = DarkCharcoal
+                                                        )
+                                                    }
+                                                }
+                                                if (duplicate.reason.isNotBlank()) {
+                                                    Text(
+                                                        text = duplicate.reason,
+                                                        style = MaterialTheme.typography.bodyLarge,
+                                                        color = DeepBlue
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                IndexingUiState.Idle -> Unit
+                            }
+
+                            if (saveError != null) {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(18.dp),
+                                    colors = CardDefaults.cardColors(containerColor = DeepCrimsonLight),
+                                    border = BorderStroke(2.dp, DeepCrimson)
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Text(
+                                            text = saveError.message,
+                                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                            color = DeepCrimson
+                                        )
+                                        if (saveError.operationId.isNotBlank()) {
+                                            Text(
+                                                text = stringResource(R.string.error_ref_id, saveError.operationId),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = DarkCharcoal
+                                            )
+                                        }
+                                        YaadRakhoOutlinedButton(
+                                            text = stringResource(R.string.btn_clear_try_again),
+                                            icon = Icons.Filled.Clear,
+                                            testTag = "clear_save_error_button",
+                                            onClick = { clearAllAndReturnToCamera("clear_save_error") }
+                                        )
+                                    }
+                                }
                             }
 
                             OutlinedTextField(
@@ -573,7 +1098,7 @@ fun SaveScreen(
                                     } else {
                                         stringResource(R.string.btn_replay_voice)
                                     },
-                                    icon = if (isPlayingPreview) Icons.Filled.Stop else Icons.Filled.VolumeUp,
+                                    icon = if (isPlayingPreview) Icons.Filled.Stop else Icons.AutoMirrored.Filled.VolumeUp,
                                     containerColor = DeepBlue,
                                     testTag = "preview_voice_button",
                                     onClick = {
@@ -595,39 +1120,85 @@ fun SaveScreen(
                             Spacer(modifier = Modifier.height(4.dp))
                         }
 
-                        YaadRakhoButton(
-                            text = stringResource(R.string.btn_confirm_save),
-                            icon = Icons.Filled.CheckCircle,
-                            containerColor = DeepGreen,
-                            testTag = "confirm_save_button",
-                            onClick = {
-                                playerManager.stop()
-                                val photo = capturedPhotoPath ?: return@YaadRakhoButton
-                                onSaveConfirmed(
-                                    itemTitle,
-                                    itemLocation,
-                                    liveTranscript,
-                                    photo,
-                                    recordedAudioPath
-                                )
-                            }
-                        )
+                        if (duplicate != null) {
+                            YaadRakhoButton(
+                                text = if (isSaving) {
+                                    stringResource(R.string.saving_to_cloud)
+                                } else {
+                                    stringResource(R.string.btn_update_existing_item)
+                                },
+                                icon = Icons.Filled.Sync,
+                                containerColor = DeepBlue,
+                                enabled = !isSaving && !isBusyAnalyzing,
+                                testTag = "update_existing_item_button",
+                                onClick = {
+                                    playerManager.stop()
+                                    val photo = capturedPhotoPath ?: return@YaadRakhoButton
+                                    onSaveConfirmed(
+                                        itemTitle,
+                                        itemLocation,
+                                        liveTranscript,
+                                        photo,
+                                        recordedAudioPath,
+                                        readyState?.index,
+                                        duplicate.existingItem
+                                    )
+                                }
+                            )
+
+                            YaadRakhoButton(
+                                text = stringResource(R.string.btn_save_as_new_item),
+                                icon = Icons.Filled.CheckCircle,
+                                containerColor = DeepGreen,
+                                enabled = !isSaving && !isBusyAnalyzing,
+                                testTag = "save_as_new_item_button",
+                                onClick = {
+                                    playerManager.stop()
+                                    val photo = capturedPhotoPath ?: return@YaadRakhoButton
+                                    onSaveConfirmed(
+                                        itemTitle,
+                                        itemLocation,
+                                        liveTranscript,
+                                        photo,
+                                        recordedAudioPath,
+                                        readyState?.index,
+                                        null
+                                    )
+                                }
+                            )
+                        } else {
+                            YaadRakhoButton(
+                                text = if (isSaving) {
+                                    stringResource(R.string.saving_to_cloud)
+                                } else {
+                                    stringResource(R.string.btn_confirm_save)
+                                },
+                                icon = Icons.Filled.CheckCircle,
+                                containerColor = DeepGreen,
+                                enabled = !isSaving && !isBusyAnalyzing,
+                                testTag = "confirm_save_button",
+                                onClick = {
+                                    playerManager.stop()
+                                    val photo = capturedPhotoPath ?: return@YaadRakhoButton
+                                    onSaveConfirmed(
+                                        itemTitle,
+                                        itemLocation,
+                                        liveTranscript,
+                                        photo,
+                                        recordedAudioPath,
+                                        readyState?.index,
+                                        null
+                                    )
+                                }
+                            )
+                        }
 
                         YaadRakhoOutlinedButton(
                             text = stringResource(R.string.btn_retake_photo),
                             icon = Icons.Filled.Refresh,
+                            enabled = !isSaving,
                             testTag = "retake_photo_button",
-                            onClick = {
-                                playerManager.stop()
-                                capturedPhotoPath?.let { runCatching { File(it).delete() } }
-                                recordedAudioPath?.let { runCatching { File(it).delete() } }
-                                capturedPhotoPath = null
-                                recordedAudioPath = null
-                                liveTranscript = ""
-                                itemTitle = ""
-                                itemLocation = ""
-                                currentStep = SaveStep.CAMERA_PREVIEW
-                            }
+                            onClick = { clearAllAndReturnToCamera("retake_photo") }
                         )
                     }
                 }

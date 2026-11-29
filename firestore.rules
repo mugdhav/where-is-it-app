@@ -1,0 +1,143 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidSavedItem(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.title is string &&
+             data.title.size() >= 1 &&
+             data.title.size() <= 120 &&
+             data.canonicalName is string &&
+             data.canonicalName.size() >= 1 &&
+             data.canonicalName.size() <= 120 &&
+             data.displayName is string &&
+             data.displayName.size() >= 1 &&
+             data.displayName.size() <= 120 &&
+             data.multilingualAliases is list &&
+             data.multilingualAliases.size() <= 60 &&
+             (data.multilingualAliases.size() == 0 || data.multilingualAliases[0] is string) &&
+             data.visualSignature is string &&
+             data.visualSignature.size() <= 500 &&
+             data.detectedLanguage in ['en', 'hi', 'mr', 'mixed'] &&
+             data.locationSummary is string &&
+             data.locationSummary.size() >= 1 &&
+             data.locationSummary.size() <= 500 &&
+             data.locationDescription is string &&
+             data.locationDescription.size() >= 1 &&
+             data.locationDescription.size() <= 500 &&
+             data.transcript is string &&
+             data.transcript.size() <= 2000 &&
+             data.photoPath is string &&
+             data.photoPath.size() >= 1 &&
+             data.photoPath.size() <= 500 &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 1000)) &&
+             (!('audioPath' in data) || (data.audioPath is string && data.audioPath.size() <= 500)) &&
+             (!('audioUrl' in data) || (data.audioUrl is string && data.audioUrl.size() <= 1000)) &&
+             data.archived is bool &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/items/{itemId} {
+      allow get: if isOwner(userId) && isValidId(itemId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(itemId) &&
+                       incoming().keys().hasAll([
+                         'userId',
+                         'title',
+                         'canonicalName',
+                         'displayName',
+                         'multilingualAliases',
+                         'visualSignature',
+                         'detectedLanguage',
+                         'locationSummary',
+                         'locationDescription',
+                         'transcript',
+                         'photoPath',
+                         'archived',
+                         'createdAt',
+                         'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId',
+                         'title',
+                         'canonicalName',
+                         'displayName',
+                         'multilingualAliases',
+                         'visualSignature',
+                         'detectedLanguage',
+                         'locationSummary',
+                         'locationDescription',
+                         'transcript',
+                         'photoPath',
+                         'photoUrl',
+                         'audioPath',
+                         'audioUrl',
+                         'archived',
+                         'createdAt',
+                         'updatedAt'
+                       ]) &&
+                       isValidSavedItem(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(itemId) &&
+                       isValidSavedItem(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['archived', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['photoUrl', 'audioUrl', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title',
+                           'canonicalName',
+                           'displayName',
+                           'multilingualAliases',
+                           'visualSignature',
+                           'detectedLanguage',
+                           'locationSummary',
+                           'locationDescription',
+                           'transcript',
+                           'photoPath',
+                           'photoUrl',
+                           'audioPath',
+                           'audioUrl',
+                           'archived',
+                           'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(itemId);
+    }
+  }
+}

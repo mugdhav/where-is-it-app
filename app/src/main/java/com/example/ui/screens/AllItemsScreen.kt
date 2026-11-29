@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -23,6 +24,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Delete
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,7 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
-import com.example.data.local.SavedItemEntity
+import com.example.data.cloud.CloudSavedItem
+import com.example.ui.ItemsUiState
 import com.example.ui.components.YaadRakhoButton
 import com.example.ui.components.YaadRakhoOutlinedButton
 import com.example.ui.components.YaadRakhoScreenHeader
@@ -61,6 +65,7 @@ import com.example.ui.theme.DarkCharcoal
 import com.example.ui.theme.DarkSlate
 import com.example.ui.theme.DeepBlue
 import com.example.ui.theme.DeepCrimson
+import com.example.ui.theme.DeepCrimsonLight
 import com.example.ui.theme.DeepGreen
 import com.example.ui.theme.WarmCardSurface
 import com.example.ui.theme.WarmOffWhite
@@ -68,18 +73,22 @@ import java.io.File
 
 @Composable
 fun AllItemsScreen(
-    activeItems: List<SavedItemEntity>,
-    archivedItems: List<SavedItemEntity>,
-    onItemClick: (Long) -> Unit,
-    onArchiveItem: (Long, Boolean) -> Unit,
-    onDeleteItem: (Long) -> Unit,
+    itemsState: ItemsUiState,
+    userEmail: String?,
+    onItemClick: (String) -> Unit,
+    onArchiveItem: (String, Boolean) -> Unit,
+    onDeleteItem: (CloudSavedItem) -> Unit,
     onSaveNewClick: () -> Unit,
+    onSignOut: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showArchived by remember { mutableStateOf(false) }
-    var itemPendingAction by remember { mutableStateOf<SavedItemEntity?>(null) }
+    var itemPendingAction by remember { mutableStateOf<CloudSavedItem?>(null) }
 
+    val allItems = (itemsState as? ItemsUiState.Success)?.items.orEmpty()
+    val activeItems = remember(allItems) { allItems.filter { !it.archived } }
+    val archivedItems = remember(allItems) { allItems.filter { it.archived } }
     val displayedItems = if (showArchived) archivedItems else activeItems
     val triggerHaptic = rememberGentleHaptic()
 
@@ -142,82 +151,144 @@ fun AllItemsScreen(
                 }
             }
 
-            if (displayedItems.isEmpty()) {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = WarmCardSurface),
-                    border = BorderStroke(2.dp, CrispBorder)
-                ) {
-                    Column(
+            when (itemsState) {
+                is ItemsUiState.Loading -> {
+                    Box(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_empty_items),
-                            contentDescription = stringResource(R.string.all_items_empty_title),
+                        CircularProgressIndicator(
+                            color = DeepBlue,
+                            modifier = Modifier.size(56.dp),
+                            strokeWidth = 5.dp
+                        )
+                    }
+                }
+                is ItemsUiState.Error -> {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(containerColor = DeepCrimsonLight),
+                        border = BorderStroke(2.5.dp, DeepCrimson)
+                    ) {
+                        Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(190.dp)
-                                .clip(RoundedCornerShape(18.dp)),
-                            contentScale = ContentScale.Crop
-                        )
-                        Text(
-                            text = stringResource(R.string.all_items_empty_title),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = DarkCharcoal,
-                            textAlign = TextAlign.Center
-                        )
-                        Text(
-                            text = stringResource(R.string.all_items_empty_desc),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                        if (!showArchived) {
-                            YaadRakhoButton(
-                                text = stringResource(R.string.btn_save_item_title),
-                                secondaryText = stringResource(R.string.btn_save_item_hi),
-                                icon = Icons.Filled.AddAPhoto,
-                                containerColor = DeepGreen,
-                                onClick = onSaveNewClick,
-                                testTag = "empty_save_item_button"
+                                .fillMaxSize()
+                                .padding(24.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = itemsState.message,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = DeepCrimson,
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
                 }
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .testTag("saved_items_grid"),
-                    contentPadding = PaddingValues(bottom = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    items(
-                        items = displayedItems,
-                        key = { it.id }
-                    ) { item ->
-                        SavedItemGridCard(
-                            item = item,
-                            isArchivedView = showArchived,
-                            onCardClick = {
-                                triggerHaptic()
-                                onItemClick(item.id)
-                            },
-                            onManageClick = { itemPendingAction = item }
-                        )
+                is ItemsUiState.Success -> {
+                    if (displayedItems.isEmpty()) {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            shape = RoundedCornerShape(24.dp),
+                            colors = CardDefaults.cardColors(containerColor = WarmCardSurface),
+                            border = BorderStroke(2.dp, CrispBorder)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.img_empty_items),
+                                    contentDescription = stringResource(R.string.all_items_empty_title),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(180.dp)
+                                        .clip(RoundedCornerShape(18.dp)),
+                                    contentScale = ContentScale.Crop
+                                )
+                                Text(
+                                    text = stringResource(R.string.all_items_empty_title),
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = DarkCharcoal,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = stringResource(R.string.all_items_empty_desc),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                                if (!showArchived) {
+                                    YaadRakhoButton(
+                                        text = stringResource(R.string.btn_save_item_title),
+                                        secondaryText = stringResource(R.string.btn_save_item_hi),
+                                        icon = Icons.Filled.AddAPhoto,
+                                        containerColor = DeepGreen,
+                                        onClick = onSaveNewClick,
+                                        testTag = "empty_save_item_button"
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(2),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .testTag("saved_items_grid"),
+                            contentPadding = PaddingValues(bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            items(
+                                items = displayedItems,
+                                key = { it.id }
+                            ) { item ->
+                                SavedItemGridCard(
+                                    item = item,
+                                    isArchivedView = showArchived,
+                                    onCardClick = {
+                                        triggerHaptic()
+                                        onItemClick(item.id)
+                                    },
+                                    onManageClick = { itemPendingAction = item }
+                                )
+                            }
+                        }
                     }
                 }
             }
+
+            if (!userEmail.isNullOrBlank()) {
+                Text(
+                    text = stringResource(R.string.signed_in_as, userEmail),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            YaadRakhoOutlinedButton(
+                text = stringResource(R.string.btn_sign_out),
+                icon = Icons.AutoMirrored.Filled.Logout,
+                borderColor = DarkSlate,
+                contentColor = DarkSlate,
+                onClick = onSignOut,
+                testTag = "sign_out_button"
+            )
         }
     }
 
@@ -241,7 +312,7 @@ fun AllItemsScreen(
                         color = DarkCharcoal
                     )
 
-                    if (!pending.isArchived) {
+                    if (!pending.archived) {
                         YaadRakhoButton(
                             text = stringResource(R.string.btn_archive_action),
                             icon = Icons.Filled.Archive,
@@ -271,7 +342,7 @@ fun AllItemsScreen(
                         containerColor = DeepCrimson,
                         testTag = "dialog_delete_button",
                         onClick = {
-                            onDeleteItem(pending.id)
+                            onDeleteItem(pending)
                             itemPendingAction = null
                         }
                     )
@@ -290,7 +361,7 @@ fun AllItemsScreen(
 
 @Composable
 private fun SavedItemGridCard(
-    item: SavedItemEntity,
+    item: CloudSavedItem,
     isArchivedView: Boolean,
     onCardClick: () -> Unit,
     onManageClick: () -> Unit
@@ -311,8 +382,13 @@ private fun SavedItemGridCard(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            val imageModel: Any = if (File(item.photoPath).exists()) {
+                File(item.photoPath)
+            } else {
+                item.photoUrl ?: File(item.photoPath)
+            }
             AsyncImage(
-                model = File(item.photoPath),
+                model = imageModel,
                 contentDescription = item.title,
                 modifier = Modifier
                     .fillMaxWidth()

@@ -1,27 +1,22 @@
 package com.example
 
-import com.example.data.local.SavedItemDao
-import com.example.data.local.SavedItemEntity
-import com.example.data.local.SavedItemRepository
+import com.example.data.cloud.CloudSavedItem
+import com.example.data.cloud.FirestoreItemRepository
+import com.example.media.GeminiItemIntelligence
 import com.example.media.MultilingualSpeechHelper
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
+import com.example.media.MultimodalItemIndex
+import com.example.telemetry.OperationFlow
+import com.example.telemetry.OperationLogger
+import com.example.telemetry.OperationStage
+import com.example.telemetry.OperationStatus
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ExampleUnitTest {
-
-  private val fakeDao = object : SavedItemDao {
-    override fun getActiveItems(): Flow<List<SavedItemEntity>> = emptyFlow()
-    override fun getArchivedItems(): Flow<List<SavedItemEntity>> = emptyFlow()
-    override fun getAllItems(): Flow<List<SavedItemEntity>> = emptyFlow()
-    override fun getItemById(id: Long): Flow<SavedItemEntity?> = emptyFlow()
-    override suspend fun getItemByIdOnce(id: Long): SavedItemEntity? = null
-    override suspend fun insertItem(item: SavedItemEntity): Long = 1L
-    override suspend fun setArchived(id: Long, archived: Boolean) {}
-    override suspend fun deleteItemById(id: Long) {}
-  }
 
   @Test
   fun `parse spoken item splits English phrase cleanly`() {
@@ -38,33 +33,137 @@ class ExampleUnitTest {
   }
 
   @Test
-  fun `findBestMatches matches bilingual synonyms`() {
-    val repo = SavedItemRepository(fakeDao)
+  fun `findBestMatches matches bilingual synonyms and multilingualAliases on CloudSavedItem`() {
     val items = listOf(
-      SavedItemEntity(
-        id = 1L,
+      CloudSavedItem(
+        id = "item_1",
+        userId = "user_1",
         title = "House Keys",
+        canonicalName = "House Keys",
+        displayName = "House Keys",
+        multilingualAliases = listOf("house keys", "chabi", "चाबी", "किल्ली"),
         locationDescription = "Near main door hook",
         transcript = "House keys near main door hook",
-        photoPath = "/tmp/keys.jpg",
-        audioPath = null
+        photoPath = "/tmp/keys.jpg"
       ),
-      SavedItemEntity(
-        id = 2L,
-        title = "Reading Glasses",
-        locationDescription = "Bedside table",
-        transcript = "Reading glasses on bedside table",
-        photoPath = "/tmp/glasses.jpg",
-        audioPath = null
+      CloudSavedItem(
+        id = "item_2",
+        userId = "user_1",
+        title = "अचार की बरनी",
+        canonicalName = "Pickle Jar",
+        displayName = "अचार की बरनी",
+        multilingualAliases = listOf(
+          "jar of pickle",
+          "pickle jar",
+          "achar ki barni",
+          "lonchyachi barni",
+          "लोणच्याची बरणी"
+        ),
+        visualSignature = "Clear glass jar with red cap",
+        detectedLanguage = "hi",
+        locationSummary = "Top kitchen shelf",
+        locationDescription = "Top kitchen shelf",
+        transcript = "अचार की बरनी ऊपर वाली शेल्फ में है",
+        photoPath = "/tmp/pickle.jpg"
       )
     )
 
-    val hindiKeyMatch = repo.findBestMatches("मेरी चाबी कहाँ है", items)
+    val hindiKeyMatch = FirestoreItemRepository.findBestMatches("मेरी चाबी कहाँ है", items)
     assertTrue(hindiKeyMatch.isNotEmpty())
-    assertEquals(1L, hindiKeyMatch.first().id)
+    assertEquals("item_1", hindiKeyMatch.first().id)
 
-    val marathiGlassesMatch = repo.findBestMatches("माझा चष्मा कुठे आहे", items)
-    assertTrue(marathiGlassesMatch.isNotEmpty())
-    assertEquals(2L, marathiGlassesMatch.first().id)
+    val marathiPickleMatch = FirestoreItemRepository.findBestMatches("lonchyachi barni", items)
+    assertTrue(marathiPickleMatch.isNotEmpty())
+    assertEquals("item_2", marathiPickleMatch.first().id)
+  }
+
+  @Test
+  fun `findDeterministicDuplicate detects same household item across languages`() {
+    val existing = listOf(
+      CloudSavedItem(
+        id = "existing_pickle",
+        userId = "user_1",
+        title = "अचार की बरनी",
+        canonicalName = "Pickle Jar",
+        displayName = "अचार की बरनी",
+        multilingualAliases = listOf("pickle jar", "achar ki barni", "lonchyachi barni"),
+        locationDescription = "Kitchen shelf",
+        photoPath = "/tmp/p1.jpg"
+      )
+    )
+
+    val duplicateCandidate = MultimodalItemIndex(
+      canonicalName = "Pickle Jar",
+      displayName = "लोणच्याची बरणी",
+      multilingualAliases = listOf("jar of pickle", "lonchyachi barni", "achar ki barni"),
+      visualSignature = "Glass jar with red lid",
+      detectedLanguage = "mr",
+      locationSummary = "Dining cupboard"
+    )
+    val dupResult = GeminiItemIntelligence.findDeterministicDuplicate(duplicateCandidate, existing)
+    assertNotNull(dupResult)
+    assertEquals("existing_pickle", dupResult?.existingItem?.id)
+
+    val distinctCandidate = MultimodalItemIndex(
+      canonicalName = "TV Remote",
+      displayName = "TV Remote",
+      multilingualAliases = listOf("remote", "tv remote", "रिमोट"),
+      visualSignature = "Black plastic remote control",
+      detectedLanguage = "en",
+      locationSummary = "Sofa side table"
+    )
+    assertNull(GeminiItemIntelligence.findDeterministicDuplicate(distinctCandidate, existing))
+  }
+
+  @Test
+  fun `operation logger tracks unique operationId, failure stages, and frequent usage counts`() {
+    val emitted = mutableListOf<Pair<String, Boolean>>()
+    val logger = OperationLogger(logSink = { line, isFail -> emitted.add(line to isFail) })
+
+    val op1 = logger.startOperation(OperationFlow.SAVE, OperationStage.CAMERA_CAPTURE)
+    val op2 = logger.startOperation(OperationFlow.SAVE, OperationStage.CAMERA_CAPTURE)
+    val op3 = logger.startOperation(OperationFlow.FIND, OperationStage.SPEECH_RECOGNITION)
+
+    assertNotEquals(op1, op2)
+    assertTrue(op1.startsWith("OP-SAVE-"))
+    assertTrue(op3.startsWith("OP-FIND-"))
+
+    logger.logStage(
+      operationId = op1,
+      flow = OperationFlow.SAVE,
+      stage = OperationStage.GEMINI_INDEXING,
+      status = OperationStatus.TIMEOUT,
+      durationMs = 25_000L,
+      errorMessage = "Timed out"
+    )
+    logger.logStage(
+      operationId = op1,
+      flow = OperationFlow.SAVE,
+      stage = OperationStage.LOCAL_FALLBACK,
+      status = OperationStatus.FALLBACK,
+      durationMs = 2L
+    )
+    logger.logStage(
+      operationId = op2,
+      flow = OperationFlow.SAVE,
+      stage = OperationStage.CLEAR_RESET,
+      status = OperationStatus.CANCELLED
+    )
+
+    val topFlows = logger.getTopFrequentFlows()
+    assertEquals("SAVE" to 2, topFlows.first())
+    assertEquals(1, logger.getFailureBreakdown()["SAVE:GEMINI_INDEXING"])
+    assertTrue(emitted.any { (line, isFail) -> isFail && line.contains(op1) && line.contains("\"status\":\"TIMEOUT\"") })
+    assertTrue(emitted.any { (line, isFail) -> !isFail && line.contains(op2) && line.contains("\"status\":\"CANCELLED\"") })
+  }
+
+  @Test
+  fun `local fallback index builds searchable trilingual aliases on timeout`() {
+    val index = GeminiItemIntelligence.buildLocalFallbackIndex("My house keys are kept on the kitchen hook")
+    assertEquals("House keys", index.canonicalName)
+    assertTrue(index.locationSummary.contains("kitchen hook", ignoreCase = true))
+    assertTrue(index.multilingualAliases.contains("चाबी"))
+    assertTrue(index.multilingualAliases.contains("किल्ली"))
+    assertEquals("en", index.detectedLanguage)
   }
 }

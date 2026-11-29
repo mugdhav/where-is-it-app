@@ -21,10 +21,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -48,7 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
-import com.example.data.local.SavedItemEntity
+import com.example.data.cloud.CloudSavedItem
 import com.example.media.VoicePlayerManager
 import com.example.ui.components.YaadRakhoButton
 import com.example.ui.components.YaadRakhoOutlinedButton
@@ -61,12 +61,12 @@ import com.example.ui.theme.DeepGreen
 import com.example.ui.theme.DeepGreenLight
 import com.example.ui.theme.WarmCardSurface
 import com.example.ui.theme.WarmOffWhite
+import com.google.firebase.Timestamp
 import java.io.File
-import java.util.Date
 
 @Composable
 fun ResultScreen(
-    item: SavedItemEntity?,
+    item: CloudSavedItem?,
     onBack: () -> Unit,
     onHome: () -> Unit,
     modifier: Modifier = Modifier
@@ -76,15 +76,18 @@ fun ResultScreen(
     var isPlaying by remember { mutableStateOf(false) }
     var audioMissingOrFailed by remember { mutableStateOf(false) }
 
-    fun playVoice(path: String?) {
-        if (path.isNullOrBlank() || !File(path).exists()) {
+    fun playVoice(audioPath: String?, audioUrl: String?) {
+        val localReady = !audioPath.isNullOrBlank() && File(audioPath).exists()
+        val remoteReady = !audioUrl.isNullOrBlank()
+        if (!localReady && !remoteReady) {
             audioMissingOrFailed = true
             isPlaying = false
             return
         }
         audioMissingOrFailed = false
         playerManager.play(
-            audioPath = path,
+            audioPath = audioPath,
+            audioUrl = audioUrl,
             onStarted = { isPlaying = true },
             onCompleted = { isPlaying = false },
             onError = {
@@ -94,12 +97,15 @@ fun ResultScreen(
         )
     }
 
-    LaunchedEffect(item?.id, item?.audioPath) {
-        val path = item?.audioPath
-        if (!path.isNullOrBlank() && File(path).exists()) {
-            playVoice(path)
-        } else if (item != null) {
-            audioMissingOrFailed = true
+    LaunchedEffect(item?.id, item?.audioPath, item?.audioUrl) {
+        if (item != null) {
+            val hasLocal = !item.audioPath.isNullOrBlank() && File(item.audioPath).exists()
+            val hasRemote = !item.audioUrl.isNullOrBlank()
+            if (hasLocal || hasRemote) {
+                playVoice(item.audioPath, item.audioUrl)
+            } else {
+                audioMissingOrFailed = true
+            }
         }
     }
 
@@ -146,6 +152,12 @@ fun ResultScreen(
                     )
                 }
             } else {
+                val imageModel: Any = if (File(item.photoPath).exists()) {
+                    File(item.photoPath)
+                } else {
+                    item.photoUrl ?: File(item.photoPath)
+                }
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -154,7 +166,7 @@ fun ResultScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     AsyncImage(
-                        model = File(item.photoPath),
+                        model = imageModel,
                         contentDescription = item.title,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -181,6 +193,16 @@ fun ResultScreen(
                                 style = MaterialTheme.typography.headlineLarge,
                                 color = DarkCharcoal
                             )
+
+                            if (item.canonicalName.isNotBlank() &&
+                                !item.canonicalName.equals(item.title, ignoreCase = true)
+                            ) {
+                                Text(
+                                    text = item.canonicalName,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = DeepBlue
+                                )
+                            }
 
                             Row(
                                 verticalAlignment = Alignment.Top,
@@ -211,6 +233,14 @@ fun ResultScreen(
                                 }
                             }
 
+                            if (item.visualSignature.isNotBlank()) {
+                                Text(
+                                    text = stringResource(R.string.label_visual_clue, item.visualSignature),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
                             if (item.transcript.isNotBlank() &&
                                 !item.transcript.equals(item.locationDescription, ignoreCase = true)
                             ) {
@@ -221,8 +251,9 @@ fun ResultScreen(
                                 )
                             }
 
-                            val formattedDate = remember(item.createdAtMillis) {
-                                DateFormat.getMediumDateFormat(context).format(Date(item.createdAtMillis))
+                            val displayTimestamp = item.updatedAt ?: item.createdAt ?: Timestamp.now()
+                            val formattedDate = remember(displayTimestamp) {
+                                DateFormat.getMediumDateFormat(context).format(displayTimestamp.toDate())
                             }
                             Text(
                                 text = formattedDate,
@@ -256,7 +287,7 @@ fun ResultScreen(
                         } else {
                             stringResource(R.string.btn_replay_voice)
                         },
-                        icon = if (isPlaying) Icons.Filled.Stop else Icons.Filled.VolumeUp,
+                        icon = if (isPlaying) Icons.Filled.Stop else Icons.AutoMirrored.Filled.VolumeUp,
                         containerColor = if (isPlaying) DeepCrimson else DeepBlue,
                         minHeightDp = 84,
                         testTag = "replay_voice_button",
@@ -265,7 +296,7 @@ fun ResultScreen(
                                 playerManager.stop()
                                 isPlaying = false
                             } else {
-                                playVoice(item?.audioPath)
+                                playVoice(item.audioPath, item.audioUrl)
                             }
                         }
                     )

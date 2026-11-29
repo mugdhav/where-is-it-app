@@ -1,0 +1,106 @@
+{
+  "entities": {
+    "SavedItem": {
+      "title": "SavedItem",
+      "description": "A remembered household item with multimodal Gemini trilingual indexing, Cloud Storage URLs, local fallback paths, voice note, and archive status.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase Auth UID of the item owner."
+        },
+        "title": {
+          "type": "string",
+          "description": "User-confirmed item display title (1 to 120 characters)."
+        },
+        "canonicalName": {
+          "type": "string",
+          "description": "Standardized English object name extracted by Gemini (1 to 120 characters)."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Friendly item name in the user's spoken language (1 to 120 characters)."
+        },
+        "multilingualAliases": {
+          "type": "array",
+          "description": "Synonyms and translations across English, Hindi, and Marathi (Devanagari and Romanized, max 60 entries)."
+        },
+        "visualSignature": {
+          "type": "string",
+          "description": "Brief description of the object's appearance, color, and container (0 to 500 characters)."
+        },
+        "detectedLanguage": {
+          "type": "string",
+          "enum": ["en", "hi", "mr", "mixed"],
+          "description": "Detected language of the spoken clue: en, hi, mr, or mixed."
+        },
+        "locationSummary": {
+          "type": "string",
+          "description": "Clean description of where the item was placed extracted by Gemini (1 to 500 characters)."
+        },
+        "locationDescription": {
+          "type": "string",
+          "description": "User-confirmed location description shown in UI (1 to 500 characters)."
+        },
+        "transcript": {
+          "type": "string",
+          "description": "Transcribed multilingual speech note (0 to 2000 characters)."
+        },
+        "photoPath": {
+          "type": "string",
+          "description": "Device-local path to the resized 800px JPEG photo."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional Cloud Storage download URL for the compressed JPEG photo."
+        },
+        "audioPath": {
+          "type": "string",
+          "description": "Optional device-local path to the 32kbps .m4a voice recording."
+        },
+        "audioUrl": {
+          "type": "string",
+          "description": "Optional Cloud Storage download URL for the .m4a voice recording."
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "Whether the item is archived."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "canonicalName",
+        "displayName",
+        "multilingualAliases",
+        "visualSignature",
+        "detectedLanguage",
+        "locationSummary",
+        "locationDescription",
+        "transcript",
+        "photoPath",
+        "archived",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/items/{itemId}": {
+      "schema": {
+        "$ref": "#/entities/SavedItem"
+      },
+      "description": "User-scoped collection of trilingually indexed saved item memories owned by userId."
+    }
+  }
+}

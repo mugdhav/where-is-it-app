@@ -2,6 +2,14 @@
     <string name="app_name">Yaad Rakho</string>
     <string name="home_subtitle">Apna Samaan Aasani Se Yaad Rakhein</string>
 
+    <!-- Auth Screen -->
+    <string name="auth_welcome_title">Welcome to Yaad Rakho</string>
+    <string name="auth_welcome_subtitle">Sign in with Google so your saved items stay safe and synced.</string>
+    <string name="btn_google_sign_in">Sign in with Google</string>
+    <string name="btn_google_sign_in_hi">गूगल से साइन इन करें</string>
+    <string name="btn_sign_out">Sign Out (साइन आउट)</string>
+    <string name="signed_in_as">Signed in: %1$s</string>
+
     <!-- Home Buttons -->
     <string name="btn_save_item_title">Save Item</string>
     <string name="btn_save_item_hi">समान रखें</string>
@@ -21,7 +29,7 @@
     <string name="btn_allow_permission">Allow Access (अनुमति दें)</string>
     <string name="btn_open_settings">Open Settings (सेटिंग्स खोलें)</string>
 
-    <!-- Save Screen -->
+    <!-- Save Screen & Gemini Transcription -->
     <string name="save_screen_title">Save Item (समान रखें)</string>
     <string name="save_camera_hint">Point camera at your item</string>
     <string name="btn_take_photo">Take Photo (फोटो लें)</string>
@@ -29,6 +37,27 @@
     <string name="recording_active_hint">Say what the item is and where you kept it (English, हिंदी, मराठी)</string>
     <string name="btn_done_speaking">Done Speaking (हो गया)</string>
     <string name="save_review_title">Confirm Details</string>
+    <string name="transcribing_audio_msg">Transcribing your voice with Gemini…</string>
+    <string name="indexing_multimodal_msg">Indexing photo &amp; voice across English, हिंदी &amp; मराठी…</string>
+    <string name="label_transcription">Voice Transcription</string>
+    <string name="label_ai_index_card">Gemini Trilingual Index</string>
+    <string name="label_visual_clue">Visual Clue: %1$s</string>
+    <string name="label_canonical_lang">%1$s • %2$s</string>
+    <string name="btn_retry_transcription">Retry AI Indexing (फिर से करें)</string>
+    <string name="btn_clear_try_again">Clear &amp; Try Again (साफ़ करें)</string>
+    <string name="btn_clear_recording">Clear &amp; Retake (साफ़ करें)</string>
+    <string name="recording_elapsed_label">Recording: %1$d s</string>
+    <string name="recording_long_hint">Taking a while? Tap Done Speaking or Clear &amp; Retake.</string>
+    <string name="recording_mic_unavailable_hint">Could not start voice recording. Clear &amp; Retake or tap Done Speaking to type.</string>
+    <string name="analyzing_elapsed_label">Analyzing with Gemini… %1$d s</string>
+    <string name="searching_elapsed_label">Searching your items… %1$d s</string>
+    <string name="error_ref_id">Ref: %1$s</string>
+    <string name="error_not_saved_clear_retry">Not saved. Clear and try again.</string>
+    <string name="fallback_fast_mode_notice">AI took too long, so details were filled from your voice clue.</string>
+    <string name="duplicate_detected_title">Already Saved Earlier?</string>
+    <string name="duplicate_detected_location">Previous location: %1$s</string>
+    <string name="btn_update_existing_item">Update Existing Location (नई जगह अपडेट करें)</string>
+    <string name="btn_save_as_new_item">Save as New Item (नया सामान सहेजें)</string>
     <string name="label_item_name">Item Name (सामान का नाम)</string>
     <string name="label_item_location">Where You Kept It (कहाँ रखा है)</string>
     <string name="hint_item_name">e.g., Reading Glasses, House Keys</string>
@@ -36,13 +65,16 @@
     <string name="btn_confirm_save">Save Item (सहेजें)</string>
     <string name="btn_retake_photo">Retake Photo (फिर से लें)</string>
     <string name="saving_in_progress">Saving photo…</string>
+    <string name="saving_to_cloud">Saving to cloud…</string>
 
     <!-- Find Screen -->
     <string name="find_screen_title">Find Item (समान ढूंढें)</string>
     <string name="find_listening_now">Listening now… Speak clearly</string>
     <string name="find_listening_sub">आप क्या ढूंढ रहे हैं? • तुम्ही काय शोधत आहात?</string>
     <string name="find_tap_again_hint">Didn\'t catch that. Tap below to speak again.</string>
+    <string name="find_matching_gemini_msg">Searching your items across English, हिंदी &amp; मराठी…</string>
     <string name="btn_tap_speak_again">Tap to Speak Again</string>
+    <string name="btn_record_ai_transcribe">Record &amp; Transcribe (आवाज़ लिखें)</string>
     <string name="find_or_type_label">Or type item name:</string>
     <string name="find_type_hint">e.g., glasses, keys, medicine…</string>
     <string name="btn_search_text">Search (खोजें)</string>

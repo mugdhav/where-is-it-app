@@ -19,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,11 +35,15 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -48,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -65,9 +71,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.R
-import com.example.data.local.SavedItemEntity
 import com.example.media.MultilingualSpeechHelper
 import com.example.media.SpeechLanguage
+import com.example.media.VoiceRecorderManager
+import com.example.ui.FindUiState
+import com.example.ui.TranscriptionUiState
 import com.example.ui.components.YaadRakhoButton
 import com.example.ui.components.YaadRakhoOutlinedButton
 import com.example.ui.components.YaadRakhoScreenHeader
@@ -77,13 +85,23 @@ import com.example.ui.theme.DarkSlate
 import com.example.ui.theme.DeepBlue
 import com.example.ui.theme.DeepBlueLight
 import com.example.ui.theme.DeepCrimson
+import com.example.ui.theme.DeepCrimsonLight
+import com.example.ui.theme.DeepGreen
 import com.example.ui.theme.WarmCardSurface
 import com.example.ui.theme.WarmOffWhite
+import kotlinx.coroutines.delay
+import java.io.File
 
 @Composable
 fun FindScreen(
-    findBestMatch: (String) -> SavedItemEntity?,
-    onMatchFound: (Long) -> Unit,
+    transcriptionState: TranscriptionUiState,
+    findState: FindUiState,
+    onTranscribeAudio: (File) -> Unit,
+    onResetTranscription: () -> Unit,
+    onSearchQuery: (String) -> Unit,
+    onResetFindState: () -> Unit,
+    onClearSearch: (audioPath: String?, reason: String) -> Unit,
+    onMatchFound: (String) -> Unit,
     onSeeAllItems: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -106,31 +124,47 @@ fun FindScreen(
     }
 
     var isListening by remember { mutableStateOf(false) }
+    var isRecordingForGemini by remember { mutableStateOf(false) }
+    var recordedSearchAudioPath by remember { mutableStateOf<String?>(null) }
     var spokenText by remember { mutableStateOf("") }
     var typedQuery by remember { mutableStateOf("") }
-    var noMatchFound by remember { mutableStateOf(false) }
+    var searchElapsedSeconds by remember { mutableIntStateOf(0) }
+    var recordingElapsedSeconds by remember { mutableIntStateOf(0) }
 
     val speechHelper = remember { MultilingualSpeechHelper(context) }
+    val recorderManager = remember { VoiceRecorderManager(context) }
+
+    val isSearching = transcriptionState is TranscriptionUiState.Loading ||
+        findState is FindUiState.Matching
+
+    fun clearSearchFlow(reason: String) {
+        speechHelper.stopListening()
+        recorderManager.cancelRecording()
+        isListening = false
+        isRecordingForGemini = false
+        val pathToDelete = recordedSearchAudioPath
+        recordedSearchAudioPath = null
+        spokenText = ""
+        typedQuery = ""
+        searchElapsedSeconds = 0
+        recordingElapsedSeconds = 0
+        onClearSearch(pathToDelete, reason)
+    }
 
     fun executeQuery(query: String) {
         val cleaned = query.trim()
         if (cleaned.isEmpty()) {
-            noMatchFound = false
+            onResetFindState()
             return
         }
-        val match = findBestMatch(cleaned)
-        if (match != null) {
-            noMatchFound = false
-            onMatchFound(match.id)
-        } else {
-            noMatchFound = true
-        }
+        onSearchQuery(cleaned)
     }
 
     fun startVoiceSearch() {
         if (!hasAudioPermission) return
-        noMatchFound = false
         spokenText = ""
+        onResetTranscription()
+        onResetFindState()
         isListening = true
         speechHelper.startListening(
             primaryLanguage = SpeechLanguage.ENGLISH_IN,
@@ -154,7 +188,52 @@ fun FindScreen(
         )
     }
 
+    LaunchedEffect(isSearching) {
+        if (isSearching) {
+            searchElapsedSeconds = 0
+            while (isSearching) {
+                delay(1000L)
+                searchElapsedSeconds += 1
+            }
+        } else {
+            searchElapsedSeconds = 0
+        }
+    }
+
+    LaunchedEffect(isRecordingForGemini) {
+        if (isRecordingForGemini) {
+            recordingElapsedSeconds = 0
+            while (isRecordingForGemini) {
+                delay(1000L)
+                recordingElapsedSeconds += 1
+            }
+        } else {
+            recordingElapsedSeconds = 0
+        }
+    }
+
+    LaunchedEffect(findState) {
+        if (findState is FindUiState.MatchFound) {
+            speechHelper.stopListening()
+            recorderManager.cancelRecording()
+            onMatchFound(findState.itemId)
+        }
+    }
+
+    LaunchedEffect(transcriptionState) {
+        if (transcriptionState is TranscriptionUiState.Success) {
+            val transcribed = transcriptionState.transcript.trim()
+            if (transcribed.isNotEmpty()) {
+                spokenText = transcribed
+                typedQuery = transcribed
+                executeQuery(transcribed)
+            }
+        }
+    }
+
     LaunchedEffect(hasAudioPermission) {
+        onResetTranscription()
+        onResetFindState()
         if (hasAudioPermission) {
             startVoiceSearch()
         } else {
@@ -165,6 +244,8 @@ fun FindScreen(
     DisposableEffect(Unit) {
         onDispose {
             speechHelper.stopListening()
+            recorderManager.release()
+            onResetTranscription()
         }
     }
 
@@ -187,6 +268,8 @@ fun FindScreen(
                 title = stringResource(R.string.find_screen_title),
                 onBack = {
                     speechHelper.stopListening()
+                    recorderManager.cancelRecording()
+                    onClearSearch(recordedSearchAudioPath, "header_back")
                     onBack()
                 },
                 backTestTag = "find_back_button"
@@ -212,8 +295,13 @@ fun FindScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = DeepBlueLight),
-                    border = BorderStroke(2.5.dp, DeepBlue)
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isRecordingForGemini) DeepCrimsonLight else DeepBlueLight
+                    ),
+                    border = BorderStroke(
+                        2.5.dp,
+                        if (isRecordingForGemini) DeepCrimson else DeepBlue
+                    )
                 ) {
                     Column(
                         modifier = Modifier
@@ -222,18 +310,29 @@ fun FindScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        ListeningPulseAnimation(isActive = isListening)
+                        ListeningPulseAnimation(
+                            isActive = isListening || isRecordingForGemini,
+                            ringColor = if (isRecordingForGemini) DeepCrimson else DeepBlue
+                        )
 
                         Text(
-                            text = if (isListening) {
-                                stringResource(R.string.find_listening_now)
-                            } else {
-                                stringResource(R.string.find_tap_again_hint)
+                            text = when {
+                                isRecordingForGemini -> stringResource(R.string.recording_active_title)
+                                isListening -> stringResource(R.string.find_listening_now)
+                                else -> stringResource(R.string.find_tap_again_hint)
                             },
                             style = MaterialTheme.typography.headlineMedium,
-                            color = DeepBlue,
+                            color = if (isRecordingForGemini) DeepCrimson else DeepBlue,
                             textAlign = TextAlign.Center
                         )
+
+                        if (isRecordingForGemini && recordingElapsedSeconds > 0) {
+                            Text(
+                                text = stringResource(R.string.recording_elapsed_label, recordingElapsedSeconds),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = DarkCharcoal
+                            )
+                        }
 
                         Text(
                             text = stringResource(R.string.find_listening_sub),
@@ -263,17 +362,172 @@ fun FindScreen(
                     }
                 }
 
+                if (isSearching) {
+                    val searchMsg = when {
+                        searchElapsedSeconds >= 2 -> stringResource(
+                            R.string.searching_elapsed_label,
+                            searchElapsedSeconds
+                        )
+                        transcriptionState is TranscriptionUiState.Loading ->
+                            stringResource(R.string.transcribing_audio_msg)
+                        else ->
+                            stringResource(R.string.find_matching_gemini_msg)
+                    }
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = DeepBlueLight),
+                        border = BorderStroke(2.dp, DeepBlue)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    color = DeepBlue,
+                                    modifier = Modifier.size(32.dp),
+                                    strokeWidth = 3.5.dp
+                                )
+                                Text(
+                                    text = searchMsg,
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = DeepBlue
+                                )
+                            }
+                            YaadRakhoOutlinedButton(
+                                text = stringResource(R.string.btn_clear_try_again),
+                                icon = Icons.Filled.Clear,
+                                testTag = "clear_find_searching_button",
+                                onClick = { clearSearchFlow("clear_long_search") }
+                            )
+                        }
+                    }
+                } else if (transcriptionState is TranscriptionUiState.Error) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = DeepCrimsonLight),
+                        border = BorderStroke(2.dp, DeepCrimson)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = transcriptionState.message,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                color = DeepCrimson
+                            )
+                            if (transcriptionState.operationId.isNotBlank()) {
+                                Text(
+                                    text = stringResource(R.string.error_ref_id, transcriptionState.operationId),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = DarkCharcoal
+                                )
+                            }
+                            YaadRakhoOutlinedButton(
+                                text = stringResource(R.string.btn_clear_try_again),
+                                icon = Icons.Filled.Clear,
+                                testTag = "clear_find_transcribe_error_button",
+                                onClick = { clearSearchFlow("clear_transcribe_error") }
+                            )
+                        }
+                    }
+                } else if (findState is FindUiState.Error) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = DeepCrimsonLight),
+                        border = BorderStroke(2.dp, DeepCrimson)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = findState.message,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                color = DeepCrimson
+                            )
+                            if (findState.operationId.isNotBlank()) {
+                                Text(
+                                    text = stringResource(R.string.error_ref_id, findState.operationId),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = DarkCharcoal
+                                )
+                            }
+                            YaadRakhoOutlinedButton(
+                                text = stringResource(R.string.btn_clear_try_again),
+                                icon = Icons.Filled.Clear,
+                                testTag = "clear_find_error_button",
+                                onClick = { clearSearchFlow("clear_find_error") }
+                            )
+                        }
+                    }
+                }
+
                 YaadRakhoButton(
                     text = stringResource(R.string.btn_tap_speak_again),
                     icon = Icons.Filled.Mic,
                     containerColor = DeepBlue,
                     minHeightDp = 84,
+                    enabled = !isRecordingForGemini && !isSearching,
                     testTag = "tap_speak_again_button",
                     onClick = { startVoiceSearch() }
                 )
+
+                YaadRakhoButton(
+                    text = if (isRecordingForGemini) {
+                        stringResource(R.string.btn_done_speaking)
+                    } else {
+                        stringResource(R.string.btn_record_ai_transcribe)
+                    },
+                    icon = if (isRecordingForGemini) Icons.Filled.Stop else Icons.Filled.GraphicEq,
+                    containerColor = if (isRecordingForGemini) DeepCrimson else DeepGreen,
+                    enabled = !isSearching,
+                    testTag = "find_gemini_transcribe_button",
+                    onClick = {
+                        if (isRecordingForGemini) {
+                            isRecordingForGemini = false
+                            val recorded = recorderManager.stopRecording()
+                            recordedSearchAudioPath = recorded?.absolutePath
+                            if (recorded != null) {
+                                onTranscribeAudio(recorded)
+                            }
+                        } else {
+                            speechHelper.stopListening()
+                            isListening = false
+                            onResetFindState()
+                            onResetTranscription()
+                            if (recorderManager.startRecording()) {
+                                isRecordingForGemini = true
+                            }
+                        }
+                    }
+                )
+
+                if (isRecordingForGemini) {
+                    YaadRakhoOutlinedButton(
+                        text = stringResource(R.string.btn_clear_try_again),
+                        icon = Icons.Filled.Clear,
+                        testTag = "clear_find_recording_button",
+                        onClick = { clearSearchFlow("clear_find_recording") }
+                    )
+                }
             }
 
-            if (noMatchFound) {
+            if (findState is FindUiState.NoMatch) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
@@ -301,6 +555,7 @@ fun FindScreen(
                             icon = Icons.Filled.PhotoLibrary,
                             onClick = {
                                 speechHelper.stopListening()
+                                recorderManager.cancelRecording()
                                 onSeeAllItems()
                             },
                             testTag = "find_see_all_button"
@@ -330,7 +585,9 @@ fun FindScreen(
                         value = typedQuery,
                         onValueChange = {
                             typedQuery = it
-                            noMatchFound = false
+                            if (findState is FindUiState.NoMatch || findState is FindUiState.Error) {
+                                onResetFindState()
+                            }
                         },
                         placeholder = {
                             Text(
@@ -366,7 +623,7 @@ fun FindScreen(
                         text = stringResource(R.string.btn_search_text),
                         icon = Icons.Filled.Search,
                         containerColor = DarkSlate,
-                        enabled = typedQuery.isNotBlank(),
+                        enabled = typedQuery.isNotBlank() && !isSearching,
                         testTag = "text_search_button",
                         onClick = {
                             speechHelper.stopListening()
@@ -383,6 +640,7 @@ fun FindScreen(
 @Composable
 private fun ListeningPulseAnimation(
     isActive: Boolean,
+    ringColor: Color,
     modifier: Modifier = Modifier
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "listeningRings")
@@ -406,7 +664,7 @@ private fun ListeningPulseAnimation(
                 val r1 = maxRadius * (0.45f + 0.55f * phase)
                 val alpha1 = (1f - phase) * 0.45f
                 drawCircle(
-                    color = DeepBlue.copy(alpha = alpha1),
+                    color = ringColor.copy(alpha = alpha1),
                     radius = r1
                 )
 
@@ -414,12 +672,12 @@ private fun ListeningPulseAnimation(
                 val r2 = maxRadius * (0.45f + 0.55f * phase2)
                 val alpha2 = (1f - phase2) * 0.45f
                 drawCircle(
-                    color = DeepBlue.copy(alpha = alpha2),
+                    color = ringColor.copy(alpha = alpha2),
                     radius = r2
                 )
             } else {
                 drawCircle(
-                    color = Color(0xFFBBDEFB),
+                    color = ringColor.copy(alpha = 0.18f),
                     radius = maxRadius * 0.68f
                 )
             }
@@ -429,7 +687,7 @@ private fun ListeningPulseAnimation(
             modifier = Modifier
                 .size(92.dp)
                 .clip(CircleShape)
-                .background(DeepBlue),
+                .background(ringColor),
             contentAlignment = Alignment.Center
         ) {
             Icon(

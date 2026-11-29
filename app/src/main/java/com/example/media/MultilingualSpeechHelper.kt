@@ -32,6 +32,7 @@ class MultilingualSpeechHelper(private val context: Context) {
 
     fun startListening(
         primaryLanguage: SpeechLanguage = SpeechLanguage.ENGLISH_IN,
+        ignoreEmptyHardwareError: Boolean = false,
         onPartialResult: (String) -> Unit,
         onFinalResult: (String) -> Unit,
         onErrorOrTimeout: (partialSoFar: String) -> Unit
@@ -39,7 +40,9 @@ class MultilingualSpeechHelper(private val context: Context) {
         stopListening()
 
         if (!isAvailable()) {
-            onErrorOrTimeout("")
+            if (!ignoreEmptyHardwareError) {
+                onErrorOrTimeout("")
+            }
             return
         }
 
@@ -52,11 +55,11 @@ class MultilingualSpeechHelper(private val context: Context) {
 
             recognizer.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
-                    scheduleSilenceWatchdog(onErrorOrTimeout)
+                    scheduleSilenceWatchdog(ignoreEmptyHardwareError, onErrorOrTimeout)
                 }
 
                 override fun onBeginningOfSpeech() {
-                    scheduleSilenceWatchdog(onErrorOrTimeout)
+                    scheduleSilenceWatchdog(ignoreEmptyHardwareError, onErrorOrTimeout)
                 }
 
                 override fun onRmsChanged(rmsdB: Float) {}
@@ -74,7 +77,7 @@ class MultilingualSpeechHelper(private val context: Context) {
                     val captured = latestPartialText.trim()
                     if (captured.isNotEmpty()) {
                         onFinalResult(captured)
-                    } else {
+                    } else if (!ignoreEmptyHardwareError) {
                         onErrorOrTimeout("")
                     }
                 }
@@ -102,7 +105,7 @@ class MultilingualSpeechHelper(private val context: Context) {
                     if (partial.isNotEmpty() && partial != latestPartialText) {
                         latestPartialText = partial
                         onPartialResult(partial)
-                        scheduleSilenceWatchdog(onErrorOrTimeout)
+                        scheduleSilenceWatchdog(ignoreEmptyHardwareError, onErrorOrTimeout)
                     }
                 }
 
@@ -129,11 +132,13 @@ class MultilingualSpeechHelper(private val context: Context) {
             }
 
             recognizer.startListening(intent)
-            scheduleSilenceWatchdog(onErrorOrTimeout)
+            scheduleSilenceWatchdog(ignoreEmptyHardwareError, onErrorOrTimeout)
         } catch (_: Exception) {
             activeListening = false
             cancelSilenceWatchdog()
-            onErrorOrTimeout("")
+            if (!ignoreEmptyHardwareError) {
+                onErrorOrTimeout("")
+            }
         }
     }
 
@@ -147,14 +152,19 @@ class MultilingualSpeechHelper(private val context: Context) {
         return latestPartialText.trim()
     }
 
-    private fun scheduleSilenceWatchdog(onTimeout: (String) -> Unit) {
+    private fun scheduleSilenceWatchdog(
+        ignoreEmptyTimeout: Boolean,
+        onTimeout: (String) -> Unit
+    ) {
         cancelSilenceWatchdog()
         val runnable = Runnable {
             if (!activeListening) return@Runnable
             activeListening = false
             val partial = latestPartialText.trim()
             runCatching { speechRecognizer?.stopListening() }
-            onTimeout(partial)
+            if (partial.isNotEmpty() || !ignoreEmptyTimeout) {
+                onTimeout(partial)
+            }
         }
         silenceRunnable = runnable
         mainHandler.postDelayed(runnable, SILENCE_TIMEOUT_MS)
@@ -175,7 +185,8 @@ class MultilingualSpeechHelper(private val context: Context) {
             }
 
             val splitMarkers = listOf(
-                " is kept in ", " is kept on ", " is in ", " is on ", " are in ", " are on ",
+                " is kept in ", " is kept on ", " are kept in ", " are kept on ",
+                " is in ", " is on ", " are in ", " are on ",
                 " kept in ", " kept on ", " placed in ", " placed on ", " inside ", " under ",
                 " में रखा ", " में रखी ", " पर रखा ", " पर रखी ", " में है", " पर है", " के पास ",
                 " मध्ये ठेवले ", " मध्ये ठेवली ", " वर ठेवले ", " वर ठेवली ", " मध्ये आहे", " वर आहे"
