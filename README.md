@@ -114,5 +114,7 @@ Contributions, accessibility improvements, regional language refinements, and bu
 
 ## License
 
+Copyright © 2026 Mugdha Vairagade.
+
 This project is licensed under the **[Apache License, Version 2.0](LICENSE)** — see the [LICENSE](LICENSE) and [NOTICE](NOTICE) files for details.
 
