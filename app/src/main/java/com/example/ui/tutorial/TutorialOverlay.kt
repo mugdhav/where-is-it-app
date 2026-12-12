@@ -1,5 +1,6 @@
 package com.example.ui.tutorial
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -46,12 +47,14 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -117,6 +120,8 @@ fun TutorialOverlay(
 
     var selectedLanguage by remember { mutableStateOf(TutorialLanguage.ENGLISH) }
     var isVoiceEnabled by remember { mutableStateOf(true) }
+    var isExportingPdf by remember { mutableStateOf(false) }
+    var pdfStatusMessage by remember { mutableStateOf<String?>(null) }
 
     val slides = TutorialDeckContent.slides
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { slides.size })
@@ -135,6 +140,7 @@ fun TutorialOverlay(
     LaunchedEffect(visible) {
         if (!visible) {
             narrator.stop()
+            pdfStatusMessage = null
         } else {
             pagerState.scrollToPage(0)
         }
@@ -187,7 +193,7 @@ fun TutorialOverlay(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Top Bar: Step dots + Voice Mute/Unmute + Close
+                    // Top Bar: Step dots + PDF Download + Voice Mute/Unmute + Close
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -200,7 +206,7 @@ fun TutorialOverlay(
                             slides.forEachIndexed { idx, _ ->
                                 val active = idx == pagerState.currentPage
                                 val pillWidth by animateDpAsState(
-                                    targetValue = if (active) 28.dp else 10.dp,
+                                    targetValue = if (active) 24.dp else 10.dp,
                                     label = "dotWidth"
                                 )
                                 Box(
@@ -223,6 +229,80 @@ fun TutorialOverlay(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (isExportingPdf) return@OutlinedButton
+                                    triggerHaptic()
+                                    isExportingPdf = true
+                                    pdfStatusMessage = null
+                                    scope.launch {
+                                        val exportResult = TutorialPdfExporter.exportTutorialDeckPdf(
+                                            context = context,
+                                            language = selectedLanguage
+                                        )
+                                        isExportingPdf = false
+                                        exportResult.onSuccess { exported ->
+                                            pdfStatusMessage = if (exported.savedToDownloads) {
+                                                context.getString(R.string.tutorial_pdf_saved)
+                                            } else {
+                                                context.getString(R.string.tutorial_pdf_ready_share)
+                                            }
+                                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "application/pdf"
+                                                putExtra(Intent.EXTRA_STREAM, exported.shareUri)
+                                                putExtra(
+                                                    Intent.EXTRA_SUBJECT,
+                                                    context.getString(R.string.tutorial_pdf_ready_share)
+                                                )
+                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            }
+                                            runCatching {
+                                                context.startActivity(
+                                                    Intent.createChooser(
+                                                        shareIntent,
+                                                        context.getString(R.string.tutorial_pdf_ready_share)
+                                                    )
+                                                )
+                                            }
+                                        }.onFailure {
+                                            pdfStatusMessage = context.getString(R.string.tutorial_pdf_failed)
+                                        }
+                                    }
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(2.dp, DeepGreen),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = DeepGreenLight,
+                                    contentColor = DeepGreen
+                                ),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("tutorial_download_pdf_button")
+                            ) {
+                                if (isExportingPdf) {
+                                    CircularProgressIndicator(
+                                        color = DeepGreen,
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.5.dp
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Filled.PictureAsPdf,
+                                        contentDescription = stringResource(R.string.cd_download_tutorial_pdf),
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = stringResource(R.string.tutorial_btn_pdf),
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                )
+                            }
+
                             IconButton(
                                 onClick = {
                                     triggerHaptic()
@@ -277,6 +357,21 @@ fun TutorialOverlay(
                                     modifier = Modifier.size(26.dp)
                                 )
                             }
+                        }
+                    }
+
+                    if (!pdfStatusMessage.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = DeepGreenLight,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = pdfStatusMessage.orEmpty(),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = DeepGreen,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
                         }
                     }
 

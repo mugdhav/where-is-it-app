@@ -118,4 +118,9 @@
     <string name="tutorial_btn_done">Start App (शुरू करें)</string>
     <string name="tutorial_btn_skip">Skip</string>
     <string name="tutorial_btn_try_now">Try This Now</string>
+    <string name="tutorial_btn_pdf">PDF</string>
+    <string name="cd_download_tutorial_pdf">Save or share tutorial PDF</string>
+    <string name="tutorial_pdf_saved">Guide PDF saved to Downloads</string>
+    <string name="tutorial_pdf_ready_share">Share Yaad Rakho Guide PDF</string>
+    <string name="tutorial_pdf_failed">Could not create PDF. Please try again.</string>
 </resources>
