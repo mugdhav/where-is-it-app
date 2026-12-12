@@ -14,6 +14,32 @@ Yaad Rakho helps senior citizens and loved ones keep track of everyday essential
 
 ---
 
+## Download Beta APK & Watch Demo
+
+### 1. Download Beta Test APK (`v1.0.0-beta.1`)
+- **[Download Beta APK ZIP (`v1.0.0-beta.1`)](https://github.com/YOUR-USERNAME/YOUR-REPO/releases/tag/v1.0.0-beta.1)** *(replace `YOUR-USERNAME/YOUR-REPO` with this repository's GitHub path — available under GitHub **Releases → `v1.0.0-beta.1`**)*.
+- Unzip the downloaded file on your Android phone (Android 7.0 / API 24+) and tap the `.apk` to install.
+- *Beta note:* While in closed testing, your Google email must be included in the project's approved test users to sign in.
+
+### 2. Mobile-Screen App Demo (YouTube)
+Tap the phone preview below to watch the mobile-screen demo showing the full journey from tapping the app icon to saving and finding an item:
+
+<p align="center">
+  <a href="https://go.vmugdha.in/gRn" title="Watch Yaad Rakho Mobile Screen Demo on YouTube">
+    <img src="docs/images/demo_mobile_preview.jpg" alt="Watch Yaad Rakho Mobile Screen Demo on YouTube" width="280" />
+  </a>
+</p>
+
+<p align="center">
+  ▶ <a href="https://go.vmugdha.in/gRn"><strong>Watch App Demo on YouTube (Mobile Screen Size)</strong></a>
+</p>
+
+### 3. Alternative Visual Guides (No Video Needed)
+- **Interactive Slide Deck (English • हिंदी • मराठी):** [Browse the Visual Guide Deck (`docs/GUIDE_DECK.md`)](docs/GUIDE_DECK.md) right on GitHub.
+- **Printable PDF User Guide:** [Download `YaadRakho_User_Guide.pdf` (`docs/YaadRakho_User_Guide.pdf`)](docs/YaadRakho_User_Guide.pdf) to view offline, share on WhatsApp, or print for family elders *(the app also exports localized PDFs inside **Guide → Export PDF**)*.
+
+---
+
 ## Why Yaad Rakho?
 
 - **Designed for Senior Eyes & Hands:** Warm off-white background (`#FAF7F0`), high-contrast dark charcoal typography (`22sp+` body text, `30sp+` headings), oversized `72dp+` buttons, generous spacing, and gentle tap haptics.
@@ -73,7 +99,7 @@ Yaad Rakho helps senior citizens and loved ones keep track of everyday essential
 
 ## Privacy & Data Safety
 
-- Each user signs in with their own Google account; saved items live strictly under `users/{userId}/items` and are protected by Firebase Authentication, App Check, and Cloud Firestore Security Rules.
+- Each user signs in with their own Google account; saved items live strictly under `users/{userId}/items` and are protected by Firebase Authentication, App Check, Cloud Firestore Security Rules (`firestore.rules`), and Firebase Storage rules (`storage.rules`) using authenticated SDK access (no public tokenized download URLs).
 - No API keys or private credentials are stored in this repository.
 
 ---
