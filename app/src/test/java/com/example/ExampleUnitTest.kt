@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.data.cloud.CloudSavedItem
+import com.example.data.cloud.CloudStorageHelper
 import com.example.data.cloud.FirestoreItemRepository
 import com.example.media.GeminiItemIntelligence
 import com.example.media.MultilingualSpeechHelper
@@ -181,5 +182,21 @@ class ExampleUnitTest {
         assertTrue(slide.voiceScriptFor(lang).isNotBlank())
       }
     }
+  }
+
+  @Test
+  fun `cloud storage paths and size limits match storage rules contract`() {
+    assertEquals(
+      "users/uid_123/items/item_456/photo.jpg",
+      CloudStorageHelper.photoObjectPath("uid_123", "item_456")
+    )
+    assertEquals(
+      "users/uid_123/items/item_456/voice.m4a",
+      CloudStorageHelper.audioObjectPath("uid_123", "item_456")
+    )
+    assertEquals(5L * 1024 * 1024, CloudStorageHelper.MAX_PHOTO_BYTES)
+    assertEquals(10L * 1024 * 1024, CloudStorageHelper.MAX_AUDIO_BYTES)
+    assertEquals("image/jpeg", CloudStorageHelper.PHOTO_MIME_TYPE)
+    assertEquals("audio/mp4", CloudStorageHelper.AUDIO_MIME_TYPE)
   }
 }

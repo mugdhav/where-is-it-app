@@ -37,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,10 +50,13 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.cloud.CloudSavedItem
+import com.example.data.cloud.CloudStorageHelper
 import com.example.media.VoicePlayerManager
 import com.example.ui.components.YaadRakhoButton
 import com.example.ui.components.YaadRakhoOutlinedButton
 import com.example.ui.components.YaadRakhoScreenHeader
+import com.example.ui.components.rememberAuthenticatedItemPhoto
+import kotlinx.coroutines.launch
 import com.example.ui.theme.CrispBorder
 import com.example.ui.theme.DarkCharcoal
 import com.example.ui.theme.DeepBlue
@@ -72,22 +76,22 @@ fun ResultScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val storageHelper = remember { CloudStorageHelper() }
     val playerManager = remember { VoicePlayerManager() }
     var isPlaying by remember { mutableStateOf(false) }
+    var resolvedAudioFile by remember(item?.id, item?.audioPath) { mutableStateOf<File?>(null) }
     var audioMissingOrFailed by remember { mutableStateOf(false) }
 
-    fun playVoice(audioPath: String?, audioUrl: String?) {
-        val localReady = !audioPath.isNullOrBlank() && File(audioPath).exists()
-        val remoteReady = !audioUrl.isNullOrBlank()
-        if (!localReady && !remoteReady) {
+    fun playVoiceFile(audioFile: File?) {
+        if (audioFile == null || !audioFile.exists() || audioFile.length() <= 0L) {
             audioMissingOrFailed = true
             isPlaying = false
             return
         }
         audioMissingOrFailed = false
         playerManager.play(
-            audioPath = audioPath,
-            audioUrl = audioUrl,
+            audioPath = audioFile.absolutePath,
             onStarted = { isPlaying = true },
             onCompleted = { isPlaying = false },
             onError = {
@@ -97,12 +101,12 @@ fun ResultScreen(
         )
     }
 
-    LaunchedEffect(item?.id, item?.audioPath, item?.audioUrl) {
+    LaunchedEffect(item?.id, item?.audioPath, item?.userId) {
         if (item != null) {
-            val hasLocal = !item.audioPath.isNullOrBlank() && File(item.audioPath).exists()
-            val hasRemote = !item.audioUrl.isNullOrBlank()
-            if (hasLocal || hasRemote) {
-                playVoice(item.audioPath, item.audioUrl)
+            val file = storageHelper.resolveAudioFile(context, item)
+            resolvedAudioFile = file
+            if (file != null) {
+                playVoiceFile(file)
             } else {
                 audioMissingOrFailed = true
             }
@@ -152,11 +156,7 @@ fun ResultScreen(
                     )
                 }
             } else {
-                val imageModel: Any = if (File(item.photoPath).exists()) {
-                    File(item.photoPath)
-                } else {
-                    item.photoUrl ?: File(item.photoPath)
-                }
+                val imageFile = rememberAuthenticatedItemPhoto(item = item, storageHelper = storageHelper)
 
                 Column(
                     modifier = Modifier
@@ -166,7 +166,7 @@ fun ResultScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     AsyncImage(
-                        model = imageModel,
+                        model = imageFile ?: File(item.photoPath),
                         contentDescription = item.title,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -296,7 +296,16 @@ fun ResultScreen(
                                 playerManager.stop()
                                 isPlaying = false
                             } else {
-                                playVoice(item.audioPath, item.audioUrl)
+                                val cached = resolvedAudioFile
+                                if (cached != null && cached.exists()) {
+                                    playVoiceFile(cached)
+                                } else {
+                                    scope.launch {
+                                        val downloaded = storageHelper.resolveAudioFile(context, item)
+                                        resolvedAudioFile = downloaded
+                                        playVoiceFile(downloaded)
+                                    }
+                                }
                             }
                         }
                     )

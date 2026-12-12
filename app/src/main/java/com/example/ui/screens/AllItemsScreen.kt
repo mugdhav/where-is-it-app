@@ -59,6 +59,7 @@ import com.example.ui.ItemsUiState
 import com.example.ui.components.YaadRakhoButton
 import com.example.ui.components.YaadRakhoOutlinedButton
 import com.example.ui.components.YaadRakhoScreenHeader
+import com.example.ui.components.rememberAuthenticatedItemPhoto
 import com.example.ui.components.rememberGentleHaptic
 import com.example.ui.theme.CrispBorder
 import com.example.ui.theme.DarkCharcoal
@@ -382,13 +383,9 @@ private fun SavedItemGridCard(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            val imageModel: Any = if (File(item.photoPath).exists()) {
-                File(item.photoPath)
-            } else {
-                item.photoUrl ?: File(item.photoPath)
-            }
+            val imageFile = rememberAuthenticatedItemPhoto(item = item)
             AsyncImage(
-                model = imageModel,
+                model = imageFile ?: File(item.photoPath),
                 contentDescription = item.title,
                 modifier = Modifier
                     .fillMaxWidth()

@@ -74,7 +74,8 @@ fun YaadRakhoNavGraph(
                     repository = FirestoreItemRepository(
                         db = db,
                         storageHelper = CloudStorageHelper(),
-                        logger = logger
+                        logger = logger,
+                        appContext = app.applicationContext
                     ),
                     transcriber = GeminiAudioTranscriber(logger = logger),
                     intelligence = GeminiItemIntelligence(logger = logger),

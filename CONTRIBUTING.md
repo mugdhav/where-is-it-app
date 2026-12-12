@@ -29,9 +29,9 @@ All Android source code lives under `app/src/main/java/com/example/`:
 | `data/cloud/FirestoreProvider.kt` | Configures the named `FirebaseFirestore` instance with persistent cache |
 | `data/cloud/FirestoreModels.kt` | `CloudSavedItem` schema matching `firestore.rules` |
 | `data/cloud/FirestoreItemRepository.kt` | CRUD, offline-resilient writes, background Cloud Storage sync, and trilingual local keyword/synonym matching |
-| `data/cloud/CloudStorageHelper.kt` | Uploads/deletes `photo.jpg` and `voice.m4a` under `users/{uid}/items/{itemId}/` |
+| `data/cloud/CloudStorageHelper.kt` | Uploads/deletes and authentically downloads `photo.jpg` and `voice.m4a` under `users/{uid}/items/{itemId}/` without tokenized URLs |
 | `media/PhotoStorageHelper.kt` | Resizes captured CameraX photos to `<= 800px` width at `75%` JPEG quality |
-| `media/VoiceRecorderManager.kt` & `VoicePlayerManager.kt` | Records `.m4a` voice clues and plays local or remote audio |
+| `media/VoiceRecorderManager.kt` & `VoicePlayerManager.kt` | Records `.m4a` voice clues and plays local/SDK-cached audio files |
 | `media/MultilingualSpeechHelper.kt` | `SpeechRecognizer` wrapper for `en-IN` / `hi-IN` / `mr-IN` + heuristic transcript parser |
 | `media/GeminiItemIntelligence.kt` & `GeminiAudioTranscriber.kt` | Single-shot multimodal JSON indexing, duplicate detection, cross-language search, lite fallback, and local timeout fallback |
 | `media/TutorialVoiceNarrator.kt` | `TextToSpeech` narrator for the onboarding tutorial overlay |
@@ -82,11 +82,15 @@ Update the non-secret project identifiers in Android XML resources to match your
 
 > **Important Security Rule:** Never hardcode private API keys, OAuth `client_secret`s, service-account JSON files, or release keystore passwords anywhere in Kotlin files, XML, or Gradle scripts. For local App Check debugging, inject a debug token via environment/intent (`FIREBASE_APPCHECK_DEBUG_TOKEN`) or register your Logcat App Check debug secret in Firebase Console → App Check → Apps.
 
-### 4. Deploy Firestore Security Rules
-Your database rules live in `/firestore.rules` and enforce strict owner-only access (`request.auth.uid == userId`), field validation, and immutable `userId`/`createdAt`. Deploy them to your own Firebase project using the Firebase CLI:
+### 4. Deploy Firestore & Storage Security Rules
+Your database rules live in `/firestore.rules` and your bucket rules live in `/storage.rules`. Both enforce strict owner-only access (`request.auth.uid == userId`):
+- **`firestore.rules`:** Field validation and immutable `userId`/`createdAt`.
+- **`storage.rules`:** Owner-only read/write/delete under `users/{userId}/items/{itemId}/`, restricted to `photo.jpg` (`image/jpeg` `<= 5 MB`) and `voice.m4a` (`audio/mp4` `<= 10 MB`). Media is fetched via the authenticated Firebase Storage SDK (`StorageReference.getFile`) rather than tokenized `downloadUrl` links.
+
+Deploy both rule sets to your own Firebase project using the Firebase CLI:
 
 ```bash
-firebase deploy --only firestore:rules
+firebase deploy --only firestore:rules,storage
 ```
 
 ---
@@ -129,5 +133,6 @@ firebase emulators:exec --only firestore "node --test firestore.test.js"
 - [ ] No `google-services.json`, `.env`, `*.jks`, or `debug.keystore` staged (`git status` is clean of config/key files)
 - [ ] No hardcoded API keys, tokens, or personal emails in code, tests, or docs
 - [ ] New Firestore fields are reflected in `FirestoreModels.kt`, `FirestoreItemRepository.kt`, and validated in `firestore.rules`
+- [ ] Media files use `storage.rules` + authenticated Storage SDK downloads (no tokenized `downloadUrl` persistence)
 - [ ] Anonymous auth (`signInAnonymously()`) is never used; all cloud operations require Google Sign-In
 - [ ] Unit tests and debug build pass locally

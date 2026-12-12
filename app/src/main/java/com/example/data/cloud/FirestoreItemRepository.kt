@@ -35,11 +35,13 @@ class FirestoreItemRepository(
     private val db: FirebaseFirestore,
     private val storageHelper: CloudStorageHelper = CloudStorageHelper(),
     private val auth: FirebaseAuth = Firebase.auth,
-    private val logger: OperationLogger? = null
+    private val logger: OperationLogger? = null,
+    private val appContext: Context? = null
 ) {
     constructor(context: Context) : this(
         db = FirestoreProvider.getDatabase(context),
-        logger = OperationLogger.forAndroid(context)
+        logger = OperationLogger.forAndroid(context),
+        appContext = context.applicationContext
     )
 
     private val backgroundUploadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -195,7 +197,6 @@ class FirestoreItemRepository(
             }
 
             scheduleBackgroundMediaUpload(
-                docRef = docRef,
                 userId = uid,
                 itemId = docRef.id,
                 photoPath = cleanPhotoPath,
@@ -284,9 +285,7 @@ class FirestoreItemRepository(
                 "locationDescription" to cleanLocation,
                 "transcript" to cleanTranscript,
                 "photoPath" to cleanPhotoPath,
-                "photoUrl" to existingItem.photoUrl,
                 "audioPath" to cleanAudioPath,
-                "audioUrl" to existingItem.audioUrl,
                 "archived" to false,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -313,6 +312,7 @@ class FirestoreItemRepository(
                 (existingItem.audioPath != null && existingItem.audioPath != cleanAudioPath)
             ) {
                 withContext(Dispatchers.IO) {
+                    appContext?.let { CloudStorageHelper.clearCachedMedia(it, existingItem.id) }
                     if (existingItem.photoPath != cleanPhotoPath) {
                         runCatching { File(existingItem.photoPath).delete() }
                     }
@@ -323,7 +323,6 @@ class FirestoreItemRepository(
             }
 
             scheduleBackgroundMediaUpload(
-                docRef = docRef,
                 userId = uid,
                 itemId = existingItem.id,
                 photoPath = cleanPhotoPath,
@@ -353,7 +352,6 @@ class FirestoreItemRepository(
     }
 
     private fun scheduleBackgroundMediaUpload(
-        docRef: DocumentReference,
         userId: String,
         itemId: String,
         photoPath: String,
@@ -370,18 +368,6 @@ class FirestoreItemRepository(
                     photoPath = photoPath,
                     audioPath = audioPath
                 )
-                val urlUpdates = buildMap<String, Any> {
-                    uploaded.photoUrl?.take(1000)?.let { put("photoUrl", it) }
-                    uploaded.audioUrl?.take(1000)?.let { put("audioUrl", it) }
-                    if (isNotEmpty()) {
-                        put("updatedAt", FieldValue.serverTimestamp())
-                    }
-                }
-                if (urlUpdates.isNotEmpty()) {
-                    withTimeoutOrNull(OFFLINE_WRITE_WAIT_MS) {
-                        docRef.update(urlUpdates).await()
-                    }
-                }
                 if (operationId != null) {
                     val status = if (uploaded.warning == null) OperationStatus.SUCCESS else OperationStatus.FALLBACK
                     logger?.logStage(
@@ -391,7 +377,7 @@ class FirestoreItemRepository(
                         status = status,
                         durationMs = System.currentTimeMillis() - uploadStart,
                         errorMessage = uploaded.warning,
-                        detail = "itemId=$itemId photoUploaded=${uploaded.photoUrl != null} audioUploaded=${uploaded.audioUrl != null}"
+                        detail = "itemId=$itemId photoUploaded=${uploaded.photoUploaded} audioUploaded=${uploaded.audioUploaded}"
                     )
                 }
             } catch (e: CancellationException) {
@@ -486,6 +472,7 @@ class FirestoreItemRepository(
                 storageHelper.deleteItemMedia(uid, item.id)
             }
             withContext(Dispatchers.IO) {
+                appContext?.let { CloudStorageHelper.clearCachedMedia(it, item.id) }
                 runCatching { File(item.photoPath).delete() }
                 item.audioPath?.let { path -> runCatching { File(path).delete() } }
             }

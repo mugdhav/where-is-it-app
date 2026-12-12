@@ -1,0 +1,53 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string &&
+             id.size() >= 1 &&
+             id.size() <= 128 &&
+             id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    match /users/{userId}/items/{itemId}/{fileName} {
+      allow read: if isOwner(userId) &&
+                     isValidId(userId) &&
+                     isValidId(itemId);
+
+      allow create, update: if isOwner(userId) &&
+                               isValidId(userId) &&
+                               isValidId(itemId) &&
+                               request.resource != null &&
+                               (
+                                 (
+                                   fileName == 'photo.jpg' &&
+                                   request.resource.contentType == 'image/jpeg' &&
+                                   request.resource.size > 0 &&
+                                   request.resource.size <= 5 * 1024 * 1024
+                                 ) ||
+                                 (
+                                   fileName == 'voice.m4a' &&
+                                   request.resource.contentType == 'audio/mp4' &&
+                                   request.resource.size > 0 &&
+                                   request.resource.size <= 10 * 1024 * 1024
+                                 )
+                               );
+
+      allow delete: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidId(itemId);
+    }
+  }
+}

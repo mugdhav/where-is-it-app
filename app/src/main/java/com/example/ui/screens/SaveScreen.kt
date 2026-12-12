@@ -102,6 +102,7 @@ import com.example.ui.MutationErrorInfo
 import com.example.ui.components.YaadRakhoButton
 import com.example.ui.components.YaadRakhoOutlinedButton
 import com.example.ui.components.YaadRakhoScreenHeader
+import com.example.ui.components.rememberAuthenticatedItemPhoto
 import com.example.ui.theme.CrispBorder
 import com.example.ui.theme.DarkCharcoal
 import com.example.ui.theme.DeepBlue
@@ -914,11 +915,7 @@ fun SaveScreen(
 
                                     if (duplicate != null) {
                                         val existing = duplicate.existingItem
-                                        val existingImageModel: Any = if (File(existing.photoPath).exists()) {
-                                            File(existing.photoPath)
-                                        } else {
-                                            existing.photoUrl ?: File(existing.photoPath)
-                                        }
+                                        val existingImageFile = rememberAuthenticatedItemPhoto(item = existing)
                                         Card(
                                             modifier = Modifier.fillMaxWidth(),
                                             shape = RoundedCornerShape(20.dp),
@@ -952,7 +949,7 @@ fun SaveScreen(
                                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                                 ) {
                                                     AsyncImage(
-                                                        model = existingImageModel,
+                                                        model = existingImageFile ?: File(existing.photoPath),
                                                         contentDescription = existing.title,
                                                         modifier = Modifier
                                                             .size(72.dp)

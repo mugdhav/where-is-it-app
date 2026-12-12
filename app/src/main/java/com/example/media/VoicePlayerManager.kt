@@ -10,18 +10,15 @@ class VoicePlayerManager {
 
     fun play(
         audioPath: String?,
-        audioUrl: String? = null,
         onStarted: () -> Unit,
         onCompleted: () -> Unit,
         onError: () -> Unit
     ) {
         stop()
         val localFile = audioPath?.takeIf { it.isNotBlank() }?.let(::File)
-        val dataSource = when {
-            localFile != null && localFile.exists() && localFile.length() > 0L -> localFile.absolutePath
-            !audioUrl.isNullOrBlank() -> audioUrl
-            else -> null
-        }
+        val dataSource = localFile
+            ?.takeIf { it.exists() && it.length() > 0L }
+            ?.absolutePath
 
         if (dataSource == null) {
             onError()
