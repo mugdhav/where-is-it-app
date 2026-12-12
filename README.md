@@ -1,0 +1,85 @@
+<p align="center">
+  <img src="app/src/main/res/drawable/img_app_icon_fg.png" alt="Yaad Rakho App Emblem" width="120" />
+</p>
+
+# Yaad Rakho (याद रखो)
+
+**Apna Samaan Aasani Se Yaad Rakhein** — *A calm, voice-first Android memory companion built for elders and families.*
+
+Yaad Rakho helps senior citizens and loved ones keep track of everyday essentials like reading glasses, house keys, medicine boxes, wallets, and kitchen jars using **one photo and their own voice** in **English, Hindi (हिंदी), or Marathi (मराठी)**.
+
+<p align="center">
+  <img src="app/src/main/res/drawable/img_empty_items.jpg" alt="Yaad Rakho Welcome Illustration" width="480" />
+</p>
+
+---
+
+## Why Yaad Rakho?
+
+- **Designed for Senior Eyes & Hands:** Warm off-white background (`#FAF7F0`), high-contrast dark charcoal typography (`22sp+` body text, `30sp+` headings), oversized `72dp+` buttons, generous spacing, and gentle tap haptics.
+- **Trilingual by Default:** Speak or search naturally in **English**, **हिंदी**, or **मराठी** — even mix languages. Save *"Pickle jar in top kitchen shelf"* in English and ask *"अचार की बरनी कहाँ है?"* or *"lonchyachi barni"* later.
+- **Hear Your Own Voice Back:** When an item is found, Yaad Rakho shows the full-width photo, large location text, and automatically plays back your original voice note.
+- **Built-in Voice Guide + PDF Export:** First-time users get an interactive 4-slide walkthrough with spoken narration in English, Hindi, or Marathi, plus a one-tap **PDF** export button inside the guide.
+- **Forgiving Controls:** Every long-running recording, AI analysis, or search screen includes a clear **Clear & Try Again** option so users never feel stuck.
+
+---
+
+## How the App Works
+
+### 1. Save an Item — **Save Item (समान रखें)**
+
+<p align="center">
+  <img src="app/src/main/res/drawable/img_slide_save.jpg" alt="Save Item with Photo and Voice" width="460" />
+</p>
+
+1. Tap the large green **Save Item (समान रखें)** button on the home screen.
+2. Point the camera at the item (e.g., keys, spectacles, medicine strip) and tap **Take Photo (फोटो लें)**.
+3. Immediately after the photo is captured, speak naturally where you placed it — for example: *"My reading glasses are on the dining table"* or *"चाबी अलमारी में है"*.
+4. Tap **Done Speaking (हो गया)**. Yaad Rakho indexes the photo and voice clue across English, Hindi, and Marathi, checks whether the same item was already saved earlier (offering **Update Existing Location** if you moved it), and saves it safely to your account.
+
+---
+
+### 2. Find an Item — **Find Item (समान ढूंढें)**
+
+<p align="center">
+  <img src="app/src/main/res/drawable/img_slide_find.jpg" alt="Find Item by Speaking in Any Language" width="460" />
+</p>
+
+1. Tap the large blue **Find Item (समान ढूंढें)** button.
+2. Ask out loud in English, Hindi, or Marathi (or type into the search box if preferred).
+3. Yaad Rakho matches across item names, trilingual synonyms, visual appearance, and location notes — even across languages.
+4. When matched, the **Found Item (मिल गया)** screen opens with the large photo, clear location card, and automatic voice-note playback (with a **Replay Voice** button).
+
+---
+
+### 3. View Everything — **All Saved Items (सब देखें)**
+
+<p align="center">
+  <img src="app/src/main/res/drawable/img_slide_browse.jpg" alt="Browse All Saved Items Grid" width="460" />
+</p>
+
+- Browse all active saved items in a clean **2-column photo grid** with large labels.
+- Tap any card to view its full photo, location, and voice recording.
+- Archive items you no longer need (and restore them anytime from the **Archived** tab) or permanently delete them.
+
+---
+
+### 4. Interactive Voice Guide & Offline Safety
+
+- Tap **Guide (मदद)** in the top-right corner of the home screen to open the 4-slide interactive tutorial with spoken audio in **English**, **हिंदी**, or **मराठी**.
+- Saved items are cached locally on the device via Cloud Firestore offline persistence, so items remain viewable even on patchy home Wi-Fi.
+
+---
+
+## Privacy & Data Safety
+
+- Each user signs in with their own Google account; saved items live strictly under `users/{userId}/items` and are protected by Firebase Authentication, App Check, and Cloud Firestore Security Rules.
+- No API keys or private credentials are stored in this repository.
+
+---
+
+## Want to Make This App Better for Your Elders & Dear Ones?
+
+Contributions, accessibility improvements, regional language refinements, and bug fixes are warmly welcome!
+
+👉 **Read the [Developer & Contributor Guide (CONTRIBUTING.md)](CONTRIBUTING.md)** for architecture details, Firebase setup with your own project (without secrets or API keys), accessibility guidelines, and build/test commands.
