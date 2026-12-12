@@ -17,7 +17,7 @@ Yaad Rakho helps senior citizens and loved ones keep track of everyday essential
 ## Download Beta APK & Watch Demo
 
 ### 1. Download Beta Test APK (`v1.0.0-beta.1`)
-- **[Download Beta APK ZIP (`v1.0.0-beta.1`)](https://github.com/YOUR-USERNAME/YOUR-REPO/releases/tag/v1.0.0-beta.1)** *(replace `YOUR-USERNAME/YOUR-REPO` with this repository's GitHub path — available under GitHub **Releases → `v1.0.0-beta.1`**)*.
+- **[Download Beta APK ZIP (`v1.0.0-beta.1`)]([https://github.com/YOUR-USERNAME/YOUR-REPO/releases/tag/v1.0.0-beta.1])** *(replace `YOUR-USERNAME/YOUR-REPO` with this repository's GitHub path — available under GitHub **Releases → `v1.0.0-beta.1`**)*.
 - Unzip the downloaded file on your Android phone (Android 7.0 / API 24+) and tap the `.apk` to install.
 - *Beta note:* While in closed testing, your Google email must be included in the project's approved test users to sign in.
 
