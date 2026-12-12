@@ -136,3 +136,10 @@ firebase emulators:exec --only firestore "node --test firestore.test.js"
 - [ ] Media files use `storage.rules` + authenticated Storage SDK downloads (no tokenized `downloadUrl` persistence)
 - [ ] Anonymous auth (`signInAnonymously()`) is never used; all cloud operations require Google Sign-In
 - [ ] Unit tests and debug build pass locally
+
+---
+
+## License
+
+By contributing to **Yaad Rakho**, you agree that your contributions will be licensed under the **[Apache License, Version 2.0](LICENSE)** (per Section 5 of the license; see also [NOTICE](NOTICE)).
+

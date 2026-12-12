@@ -109,3 +109,10 @@ Tap the phone preview below to watch the mobile-screen demo showing the full jou
 Contributions, accessibility improvements, regional language refinements, and bug fixes are warmly welcome!
 
 👉 **Read the [Developer & Contributor Guide (CONTRIBUTING.md)](CONTRIBUTING.md)** for architecture details, Firebase setup with your own project (without secrets or API keys), accessibility guidelines, and build/test commands.
+
+---
+
+## License
+
+This project is licensed under the **[Apache License, Version 2.0](LICENSE)** — see the [LICENSE](LICENSE) and [NOTICE](NOTICE) files for details.
+
